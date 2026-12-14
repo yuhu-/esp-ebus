@@ -530,6 +530,115 @@ TEST_CASE("Explicit simple writes preserve the existing bytes", "[Command]") {
           expected);
 }
 
+TEST_CASE("Command multi-field object write encodes every field", "[Command]") {
+  const std::string json = R"({
+  "key": "mf",
+  "name": "MF",
+  "read_cmd": "50030100",
+  "write_cmd": "50b509020400",
+  "interval": 0,
+  "master": false,
+  "fields": [
+    {"name": "a", "profile": "uint8", "position": 1, "ha_profile": ""},
+    {"name": "b", "profile": "uint16", "position": 2, "ha_profile": ""}
+  ]
+})";
+  JsonReader validation(json);
+  REQUIRE(Command::evaluate(validation).empty());
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+  REQUIRE(cmd.getFieldCount() == 2);
+
+  // Keys may arrive in any order; bytes follow position order. eBUS
+  // multi-byte integers are little-endian: 258 = 0x0102 -> 02 01.
+  auto v = cmd.getVectorFromValue(R"({"b":258,"a":7})");
+  REQUIRE(v.size() == 3);
+  REQUIRE(v[0] == 0x07);
+  REQUIRE(v[1] == 0x02);
+  REQUIRE(v[2] == 0x01);
+
+  // Incomplete payload: rejected whole, never partially encoded.
+  REQUIRE(cmd.getVectorFromValue(R"({"a":7})").empty());
+  // Unknown key: rejected.
+  REQUIRE(cmd.getVectorFromValue(R"({"a":7,"b":1,"zz":9})").empty());
+  // Scalar on a multi-field command: rejected (would truncate the wire
+  // payload to field 0).
+  REQUIRE(cmd.getVectorFromValue("7").empty());
+  // Duplicate key: rejected.
+  REQUIRE(cmd.getVectorFromValue(R"({"a":7,"a":9,"b":1})").empty());
+  // Bad value for a field: rejected.
+  REQUIRE(cmd.getVectorFromValue(R"({"a":7,"b":"nope"})").empty());
+  REQUIRE(cmd.getVectorFromValue(R"({"a":7,"b":null})").empty());
+}
+
+TEST_CASE("Command multi-field write auto-pads ign fillers", "[Command]") {
+  const std::string json = R"({
+  "key": "ignmf",
+  "name": "IgnMF",
+  "read_cmd": "50030100",
+  "write_cmd": "50b509020400",
+  "interval": 0,
+  "master": false,
+  "fields": [
+    {"name": "value", "profile": "uint8", "position": 1, "ha_profile": ""},
+    {"name": "ign", "profile": "char1", "position": 2, "ha_profile": ""},
+    {"name": "ign_1", "profile": "char1", "position": 3, "ha_profile": ""},
+    {"name": "tail", "profile": "uint8", "position": 4, "ha_profile": ""}
+  ]
+})";
+  JsonReader validation(json);
+  REQUIRE(Command::evaluate(validation).empty());
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  // ign / ign_* are omitted by the client and padded with zero bytes of
+  // the datatype width (char1 filler -> 0x00), keeping positions right.
+  auto v = cmd.getVectorFromValue(R"({"value":5,"tail":9})");
+  REQUIRE(v.size() == 4);
+  REQUIRE(v[0] == 5);
+  REQUIRE(v[1] == 0);
+  REQUIRE(v[2] == 0);
+  REQUIRE(v[3] == 9);
+
+  // Explicit filler values are honoured when provided (char1 takes the
+  // character itself, not a number).
+  auto v2 =
+      cmd.getVectorFromValue(R"({"value":5,"ign":"A","ign_1":"B","tail":9})");
+  REQUIRE(v2.size() == 4);
+  REQUIRE(v2[1] == 'A');
+  REQUIRE(v2[2] == 'B');
+
+  // Missing non-filler field still rejects.
+  REQUIRE(cmd.getVectorFromValue(R"({"value":5})").empty());
+}
+
+TEST_CASE("Command single-field accepts scalar and object forms", "[Command]") {
+  const std::string json = R"({
+  "key": "sf",
+  "name": "SF",
+  "read_cmd": "50030100",
+  "write_cmd": "50b509020400",
+  "interval": 0,
+  "master": false,
+  "fields": [
+    {"name": "value", "profile": "uint8", "position": 1, "ha_profile": ""}
+  ]
+})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  auto scalar = cmd.getVectorFromValue("5");
+  REQUIRE(scalar.size() == 1);
+  REQUIRE(scalar[0] == 5);
+
+  auto object = cmd.getVectorFromValue(R"({"value":6})");
+  REQUIRE(object.size() == 1);
+  REQUIRE(object[0] == 6);
+
+  // Unknown key in the object form still rejects.
+  REQUIRE(cmd.getVectorFromValue(R"({"other":6})").empty());
+}
+
 TEST_CASE("Tabular write types reject boolean and unknown values",
           "[Command]") {
   const char* types[] = {"true", "false", "\"other\""};
@@ -545,4 +654,21 @@ TEST_CASE("Tabular write types reject boolean and unknown values",
     REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 2))
                 .empty());
   }
+}
+
+TEST_CASE("Command builds fieldless write without a value", "[Command]") {
+  std::string json =
+      R"({"key":"stop","name":"Ioteststop","write_cmd":"08b5060101",)"
+      R"("interval":0,"master":false,"fields":[]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  REQUIRE(cmd.getFieldCount() == 0);
+  REQUIRE(cmd.canWriteWithoutValue());
+
+  // The stored write prefix is emitted as-is when no value is given.
+  ebus::Sequence seq = cmd.buildWriteSequence(command_manager, {});
+  const uint8_t expect[] = {0x08, 0xb5, 0x06, 0x01, 0x01};
+  REQUIRE(seq.size() == sizeof(expect));
+  for (size_t i = 0; i < sizeof(expect); i++) REQUIRE(seq[i] == expect[i]);
 }

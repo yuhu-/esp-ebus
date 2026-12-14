@@ -690,6 +690,7 @@ void Mqtt::handleWrite(std::string_view payload) {
 
   std::string_view key_view;
   std::string_view val_view;
+  bool has_value = false;
 
   reader.forEachField([&](std::string_view k, ebus::detail::JsonReader& r) {
     if (k == "key") {
@@ -697,6 +698,7 @@ void Mqtt::handleWrite(std::string_view payload) {
         key_view = r.value();
       }
     } else if (k == "value") {
+      has_value = true;
       val_view = r.rawValue();
     }
     return true;
@@ -706,7 +708,9 @@ void Mqtt::handleWrite(std::string_view payload) {
 
   Command* command = command_manager.findCommand(key_view);
   if (command != nullptr) {
-    if (val_view.empty()) {
+    const bool fieldless_write =
+        !has_value && command->canWriteWithoutValue();
+    if (!has_value && !fieldless_write) {
       publishStream("response", 0, false,
                     [key_view](const ebus::JsonChunkVisitor& v) {
                       ebus::detail::JsonWriter writer(v);
@@ -722,27 +726,9 @@ void Mqtt::handleWrite(std::string_view payload) {
     }
 
     ebus::Sequence value_bytes;
-    auto field_dt = command->getFieldDatatype(0);
-    if (ebus::isNumeric(field_dt)) {
-      // Strict parse (see command.cpp): garbage must not become 0.
-      auto parsed = ebus::toNumStrict<double>(val_view);
-      if (parsed) {
-        double val = *parsed;
-        if ((val >= command->getFieldMin(0)) &&
-            (val <= command->getFieldMax(0))) {
-          value_bytes = command->getVectorFromDouble(val, 0);
-        }
-      }
-    } else {
-      if (val_view.size() >= 2 && val_view.front() == '"' &&
-          val_view.back() == '"') {
-        val_view.remove_prefix(1);
-        val_view.remove_suffix(1);
-      }
-      value_bytes = command->getVectorFromString(val_view, 0);
-    }
+    if (has_value) value_bytes = command->getVectorFromValue(val_view);
 
-    if (!value_bytes.empty()) {
+    if (fieldless_write || !value_bytes.empty()) {
       ebus::Sequence full_write =
           command->buildWriteSequence(command_manager, value_bytes);
 
@@ -799,28 +785,17 @@ void Mqtt::handleDirectWrite(std::string_view key, std::string_view val_view) {
   Command* command = command_manager.findCommand(key);
   if (command == nullptr) return;
 
+  // Scalar for single-field commands, {"field":value,...} object for
+  // multi-field ones - getVectorFromValue routes and rejects incomplete
+  // payloads before anything reaches the bus.
+  const bool fieldless_write =
+      val_view.empty() && command->canWriteWithoutValue();
   ebus::Sequence value_bytes;
-  auto field_dt = command->getFieldDatatype(0);
-  if (ebus::isNumeric(field_dt)) {
-    // Strict parse (see command.cpp): garbage must not become 0.
-    auto parsed = ebus::toNumStrict<double>(val_view);
-    if (parsed) {
-      double val = *parsed;
-      if ((val >= command->getFieldMin(0)) &&
-          (val <= command->getFieldMax(0))) {
-        value_bytes = command->getVectorFromDouble(val, 0);
-      }
-    }
-  } else {
-    if (val_view.size() >= 2 && val_view.front() == '"' &&
-        val_view.back() == '"') {
-      val_view.remove_prefix(1);
-      val_view.remove_suffix(1);
-    }
-    value_bytes = command->getVectorFromString(val_view, 0);
+  if (!fieldless_write) {
+    value_bytes = command->getVectorFromValue(val_view);
   }
 
-  if (!value_bytes.empty()) {
+  if (fieldless_write || !value_bytes.empty()) {
     ebus::Sequence full_write =
         command->buildWriteSequence(command_manager, value_bytes);
     if (full_write.empty()) {

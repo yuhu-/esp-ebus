@@ -66,6 +66,8 @@ class Command {
   ebus::ByteView getReadCmd() const;
 
   bool hasWriteCmd() const;
+  bool canWriteWithoutValue() const;
+
   ebus::ByteView getWriteCmd(const class CommandManager& command_manager) const;
   void setWriteCmd(PollSequence&& cmd, class CommandManager& command_manager);
 
@@ -121,6 +123,14 @@ class Command {
   ebus::Sequence getVectorFromJson(std::string_view json) const;
   ebus::Sequence getVectorFromValue(std::string_view value_json,
                                     size_t field_idx = 0) const;
+  // Multi-field one-shot write: {"field":value,...}. Every field must
+  // be present (ign/ign_* fillers auto-pad with 0), unknown or missing
+  // keys reject the whole payload; fields encode in ascending position
+  // order into a single concatenated value.
+  ebus::Sequence getVectorFromObject(std::string_view object_json) const;
+  // Encodes one raw JSON scalar for field i (range-checked numeric,
+  // exact-bytes string/hex).
+  ebus::Sequence encodeFieldRaw(std::string_view raw, size_t field_idx) const;
   ebus::Sequence getVectorFromDouble(double value, size_t field_idx = 0) const;
   ebus::Sequence getVectorFromString(std::string_view value,
                                      size_t field_idx = 0) const;

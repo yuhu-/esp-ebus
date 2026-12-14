@@ -114,8 +114,7 @@ TEST_CASE("MqttHA publishes sensor discovery config", "[mqttha]") {
   REQUIRE(payloadContains(msg, R"("value_template":"{{value_json.value}}")"));
 }
 
-TEST_CASE("MqttHA multi-field discovery follows the payload mode",
-          "[mqttha]") {
+TEST_CASE("MqttHA multi-field discovery follows the payload mode", "[mqttha]") {
   Recorder recorder;
   registerMultiTempCommand();
   MqttHA ha = makeHa(recorder);

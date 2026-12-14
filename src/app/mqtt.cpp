@@ -708,8 +708,7 @@ void Mqtt::handleWrite(std::string_view payload) {
 
   Command* command = command_manager.findCommand(key_view);
   if (command != nullptr) {
-    const bool fieldless_write =
-        !has_value && command->canWriteWithoutValue();
+    const bool fieldless_write = !has_value && command->canWriteWithoutValue();
     if (!has_value && !fieldless_write) {
       publishStream("response", 0, false,
                     [key_view](const ebus::JsonChunkVisitor& v) {

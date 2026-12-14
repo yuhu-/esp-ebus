@@ -89,8 +89,7 @@ esp_err_t ValuesApi::handleValuesWrite(httpd_req_t* req) {
   const bool has_value =
       value_reader.next() == ebus::detail::JsonReader::Token::object_start &&
       value_reader.findKey("value");
-  const bool fieldless_write =
-      !has_value && command->canWriteWithoutValue();
+  const bool fieldless_write = !has_value && command->canWriteWithoutValue();
 
   ebus::Sequence value_bytes;
   if (!fieldless_write) {

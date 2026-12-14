@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <vector>
-
 #include <ebus/priority.hpp>
+#include <vector>
 
 #include "app/ebus_accessor.hpp"
 

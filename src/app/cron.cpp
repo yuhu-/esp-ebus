@@ -278,8 +278,7 @@ std::string validateRule(const Cron::Rule& rule, CommandManager& commands) {
     return "Command '" + rule.command_key + "' has no write_cmd";
 
   if (rule.value_json.empty()) {
-    return command->canWriteWithoutValue() ? ""
-                                           : "Missing field 'value'";
+    return command->canWriteWithoutValue() ? "" : "Missing field 'value'";
   }
 
   ebus::ByteView value_bytes = command->getVectorFromValue(rule.value_json);

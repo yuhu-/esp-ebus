@@ -344,11 +344,11 @@ void MqttHA::publishComponent(const Command* command, size_t field_idx,
   if (per_field) {
     const std::string_view field_topic_name =
         field_name_sv.empty() ? "value" : field_name_sv;
-    createStateTopic(state_topic_buf, sizeof(state_topic_buf), "values",
-                     key_sv, field_topic_name);
+    createStateTopic(state_topic_buf, sizeof(state_topic_buf), "values", key_sv,
+                     field_topic_name);
   } else {
-    createStateTopic(state_topic_buf, sizeof(state_topic_buf), "values",
-                     key_sv, command->getName());
+    createStateTopic(state_topic_buf, sizeof(state_topic_buf), "values", key_sv,
+                     command->getName());
   }
 
   char value_template_buf[mqtt_ha_buffer_limits::max_value_template_length];

@@ -9,10 +9,12 @@
 // Passive read patterns may be incomplete telegrams and must never be sent.
 inline bool requestCommandRead(Command& command) {
   if (!command.getActive()) return false;
-  const ebus::ByteView read_cmd = command.getReadCmd();
-  if (read_cmd.empty()) return false;
-  const auto id = getEbusController().enqueue(ebus::priority::send, read_cmd,
-                                              command.getPendingReadId());
+  uint8_t read_buf[ebus::detail::SequenceLimits::poll_capacity];
+  const size_t read_len = command.buildReadCmd(read_buf, sizeof(read_buf));
+  if (read_len == 0) return false;
+  const auto id = getEbusController().enqueue(
+      ebus::priority::send, ebus::ByteView(read_buf, read_len),
+      command.getPendingReadId());
   if (id == 0) return false;
   command.setPendingReadId(id);
   return true;

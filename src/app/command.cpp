@@ -119,43 +119,50 @@ const char* Command::getWriteEncodingName() const {
   }
 }
 
+ebus::Sequence Command::buildWriteCmd(const CommandManager& manager,
+                                      ebus::ByteView value) const {
+  const auto prefix = getWriteCmd(manager);
+  if (prefix.empty()) return {};
+  auto result = ebus::makeSequence(prefix);
+  result.append(ebus::makeSequence(value));
+  return result;
+}
+
 ebus::Sequence Command::buildWriteSequence(const CommandManager& manager,
                                            ebus::ByteView value) const {
-  auto prefix = getWriteCmd(manager);
-  if (prefix.empty() || (value.empty() && !canWriteWithoutValue())) return {};
+  if (!hasWriteCmd() || (value.empty() && !canWriteWithoutValue())) return {};
 
   if (write_encoding_ == command_types::Encoding::simple) {
-    auto result = ebus::makeSequence(prefix);
-    result.append(ebus::makeSequence(value));
-    return result;
-  } else if (write_encoding_ == command_types::Encoding::weishaupt) {
-    // Prefix: destination, PB, SB, NN, checksum placeholder, parameter ID.
-    constexpr size_t prefix_size = 7;
-    constexpr size_t value_size = 2;
-    constexpr size_t checksum_offset = 4;
-    constexpr size_t parameter_offset = checksum_offset + 1;
-    constexpr uint8_t suffix[] = {0x5d, 0x01, 0x00, 0x00};
+    return buildWriteCmd(manager, value);
+  }
+  if (write_encoding_ != command_types::Encoding::weishaupt) return {};
 
-    if (prefix.size() != prefix_size || prefix[1] != 0x50 ||
-        prefix[2] != 0x23 || prefix[3] != 9 || value.size() != value_size) {
-      return {};
-    }
+  const auto prefix = getWriteCmd(manager);
 
-    auto result = ebus::makeSequence(prefix);
-    result.append(ebus::makeSequence(value));
-    result.append(ebus::makeSequence(ebus::ByteView(suffix, sizeof(suffix))));
+  // Prefix: destination, PB, SB, NN, checksum placeholder, parameter ID.
+  constexpr size_t prefix_size = 7;
+  constexpr size_t value_size = 2;
+  constexpr size_t checksum_offset = 4;
+  constexpr size_t parameter_offset = checksum_offset + 1;
+  constexpr uint8_t suffix[] = {0x5d, 0x01, 0x00, 0x00};
 
-    // Cover the parameter ID, encoded value and suffix, excluding the header.
-    const ebus::ByteView payload(result.data() + parameter_offset,
-                                 result.size() - parameter_offset);
-    const uint8_t checksum = weishauptChecksum(payload);
-    uint8_t frame[prefix_size + value_size + sizeof(suffix)];
-    std::copy(result.begin(), result.end(), frame);
-    frame[checksum_offset] = checksum;
-    return ebus::makeSequence(ebus::ByteView(frame, sizeof(frame)));
-  } else {
+  if (prefix.size() != prefix_size || prefix[1] != 0x50 || prefix[2] != 0x23 ||
+      prefix[3] != 9 || value.size() != value_size) {
     return {};
   }
+
+  auto result = ebus::makeSequence(prefix);
+  result.append(ebus::makeSequence(value));
+  result.append(ebus::makeSequence(ebus::ByteView(suffix, sizeof(suffix))));
+
+  // Cover the parameter ID, encoded value and suffix, excluding the header.
+  const ebus::ByteView payload(result.data() + parameter_offset,
+                               result.size() - parameter_offset);
+  const uint8_t checksum = weishauptChecksum(payload);
+  uint8_t frame[prefix_size + value_size + sizeof(suffix)];
+  std::copy(result.begin(), result.end(), frame);
+  frame[checksum_offset] = checksum;
+  return ebus::makeSequence(ebus::ByteView(frame, sizeof(frame)));
 }
 
 const uint32_t& Command::getSessionId() const { return session_id_; }
@@ -188,6 +195,13 @@ std::string_view Command::getName() const {
 
 ebus::ByteView Command::getReadCmd() const {
   return ebus::ByteView(read_cmd_.data(), read_cmd_.size());
+}
+
+size_t Command::buildReadCmd(uint8_t* out, size_t cap) const {
+  const size_t len = read_cmd_.size();
+  if (len == 0 || out == nullptr || cap < len) return 0;
+  std::copy(read_cmd_.begin(), read_cmd_.end(), out);
+  return len;
 }
 
 bool Command::hasWriteCmd() const { return write_cmd_idx_ != 0; }
@@ -742,8 +756,11 @@ size_t Command::writeLogMessage(char* buf, size_t len) const {
     }
   };
 
+  uint8_t read_buf[ebus::detail::SequenceLimits::poll_capacity];
+  const size_t read_len = buildReadCmd(read_buf, sizeof(read_buf));
+
   append_str(" '");
-  append_hex(getReadCmd());
+  append_hex(ebus::ByteView(read_buf, read_len));
   append_str("' [");
   append_str(getName());
   append_str("] ");

@@ -69,12 +69,20 @@ class Command {
   std::string_view getName() const;
   ebus::ByteView getReadCmd() const;
 
+  // Telegram builders. These are the stable API the callers use; the
+  // command storage behind them may change without touching callers.
+  // Returns 0 when there is no read command or cap is too small.
+  size_t buildReadCmd(uint8_t* out, size_t cap) const;
+
   bool hasWriteCmd() const;
   bool canWriteWithoutValue() const;
 
   ebus::ByteView getWriteCmd(const class CommandManager& command_manager) const;
   void setWriteCmd(PollSequence&& cmd, class CommandManager& command_manager);
 
+  // Simple-encoding write frame: stored write prefix + value.
+  ebus::Sequence buildWriteCmd(const class CommandManager& manager,
+                               ebus::ByteView value) const;
   ebus::Sequence buildWriteSequence(const class CommandManager& manager,
                                     ebus::ByteView value) const;
 

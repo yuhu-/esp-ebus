@@ -751,3 +751,62 @@ TEST_CASE("Command evaluate rejects malformed bits maps", "[Command]") {
     REQUIRE_FALSE(error.empty());
   }
 }
+
+TEST_CASE("Command buildReadCmd copies the stored read telegram", "[Command]") {
+  std::string json =
+      R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
+      R"("master":true,"fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  uint8_t buf[ebus::detail::SequenceLimits::poll_capacity];
+  const size_t len = cmd.buildReadCmd(buf, sizeof(buf));
+  const uint8_t expect[] = {0xfe, 0x07, 0x00, 0x09};
+  REQUIRE(len == sizeof(expect));
+  for (size_t i = 0; i < len; i++) REQUIRE(buf[i] == expect[i]);
+
+  // A buffer that cannot hold the telegram and a null buffer both mean
+  // "cannot build" (0), never a partial copy.
+  REQUIRE(cmd.buildReadCmd(buf, len - 1) == 0);
+  REQUIRE(cmd.buildReadCmd(nullptr, sizeof(buf)) == 0);
+}
+
+TEST_CASE("Command buildWriteCmd prepends the stored write prefix",
+          "[Command]") {
+  const std::string json = R"({
+  "key": "simple_type",
+  "name": "Simple",
+  "read_cmd": "085003019e",
+  "write_cmd": "70502309ab0500",
+  "write_encoding": "simple",
+  "fields": [
+    {
+      "name": "value",
+      "profile": "uint16",
+      "position": 1
+    }
+  ]
+})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  const uint8_t value[] = {0xaa, 0};
+  auto expected = ebus::makeSequence(cmd.getWriteCmd(command_manager));
+  expected.append(ebus::makeSequence(ebus::ByteView(value, 2)));
+  REQUIRE(cmd.buildWriteCmd(command_manager, ebus::ByteView(value, 2)) ==
+          expected);
+}
+
+TEST_CASE("Command buildWriteCmd is empty for read-only command", "[Command]") {
+  std::string json =
+      R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
+      R"("master":true,"fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  REQUIRE(cmd.hasWriteCmd() == false);
+  uint8_t vb[] = {0xaa};
+  REQUIRE(cmd.buildWriteCmd(command_manager, ebus::ByteView(vb, 1)).empty());
+}

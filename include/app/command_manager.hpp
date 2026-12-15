@@ -72,11 +72,6 @@ class CommandManager {
 
   void fetchValues(const ebus::JsonChunkVisitor& visitor) const;
 
-  // Write command storage (separate from Command to save memory)
-  ebus::ByteView getWriteCmd(size_t idx) const;
-  bool addWriteCmd(PollSequence&& cmd);
-  size_t getWriteCmdCount() const;
-
   // Min/Max override storage (separate from Command to save memory)
   float getFieldMinOverride(uint8_t key_id, size_t field_idx) const;
   float getFieldMaxOverride(uint8_t key_id, size_t field_idx) const;
@@ -92,12 +87,6 @@ class CommandManager {
   static constexpr size_t command_capacity_ = COMMAND_CAPACITY;
 #endif
 
-#ifndef WRITE_CMD_CAPACITY
-  static constexpr size_t write_cmd_capacity_ = 16;
-#else
-  static constexpr size_t write_cmd_capacity_ = WRITE_CMD_CAPACITY;
-#endif
-
 #ifndef OVERRIDE_FIELD_CAPACITY
   static constexpr size_t override_field_capacity_ = 16;
 #else
@@ -107,7 +96,6 @@ class CommandManager {
   mutable std::recursive_mutex mutex_;
 
   ebus::StaticVector<Command, command_capacity_> commands_;
-  ebus::StaticVector<PollSequence, write_cmd_capacity_> write_cmds_;
   ebus::StaticVector<FieldOverride, override_field_capacity_> field_overrides_;
 
   DataUpdatedCallback data_updated_callback_ = nullptr;
@@ -116,9 +104,10 @@ class CommandManager {
   CommandChangedCallback command_changed_callback_ = nullptr;
   CommandChangedCallback command_removed_callback_ = nullptr;
 
-  // Set when a load consumed pre-rename input (a write_type header column
-  // or key); the boot/load path rewrites the file once so subsequent loads
-  // see only write_encoding.
+  // Set when a load consumed pre-rename or pre-split input (a write_type
+  // header column or key, legacy read_cmd rows, or the retired id/wid
+  // columns/keys); the boot/load path rewrites the file once so subsequent
+  // loads see only write_encoding and the split schema.
   bool legacy_rewrite_pending_ = false;
 
   void deserializeCommands(FILE* file);

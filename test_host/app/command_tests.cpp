@@ -4,6 +4,7 @@
 #include <ebus/data_types.hpp>
 #include <ebus/detail/json_reader.hpp>
 #include <ebus/detail/json_writer.hpp>
+#include <ebus/utils.hpp>
 
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
@@ -40,7 +41,7 @@ TEST_CASE("Command fromTabular roundtrip preserves fields", "[Command]") {
                      R"("position":1,"ha_profile":"sensor_temperature"}])";
 
   JsonReader reader(json);
-  Command cmd = Command::fromTabular(reader);
+  Command cmd = Command::fromTabular(reader, true);
 
   REQUIRE(cmd.getKey() == "01");
   REQUIRE(cmd.getName() == "Outside_Temperature");
@@ -166,9 +167,22 @@ TEST_CASE("Command toJson serializes fields", "[Command]") {
     auto scope = writer.objectScope();
     writer.writeField("key", cmd.getKey());
     writer.writeField("name", cmd.getName());
-    writer.writeHexField("read_cmd", cmd.getReadCmd());
-    CommandManager command_manager;
-    writer.writeHexField("write_cmd", cmd.getWriteCmd(command_manager));
+    writer.writeHexField("zz", cmd.getZz());
+    writer.writeHexField("pbsb", ebus::range(cmd.getId(), 0, 2));
+    if (cmd.getId().size() > 2) {
+      writer.writeHexField("dx",
+                           ebus::range(cmd.getId(), 2, cmd.getId().size() - 2));
+    }
+    if (cmd.hasNnOverride()) {
+      writer.writeHexField("nn", cmd.getNn());
+    }
+    if (cmd.hasWriteCmd()) {
+      writer.writeHexField("wpbsb", ebus::range(cmd.getWid(), 0, 2));
+      if (cmd.getWid().size() > 2) {
+        writer.writeHexField(
+            "wdx", ebus::range(cmd.getWid(), 2, cmd.getWid().size() - 2));
+      }
+    }
     writer.writeField("interval", cmd.getInterval());
 
     {
@@ -189,6 +203,11 @@ TEST_CASE("Command toJson serializes fields", "[Command]") {
 
   REQUIRE(out.find("\"key\":\"01\"") != std::string::npos);
   REQUIRE(out.find("\"name\":\"Test\"") != std::string::npos);
+  REQUIRE(out.find("\"zz\":\"fe\"") != std::string::npos);
+  REQUIRE(out.find("\"pbsb\":\"0700\"") != std::string::npos);
+  REQUIRE(out.find("\"nn\":\"09\"") != std::string::npos);
+  REQUIRE(out.find("\"wid\"") == std::string::npos);
+  REQUIRE(out.find("\"wpbsb\"") == std::string::npos);
   REQUIRE(out.find("\"fields\"") != std::string::npos);
   REQUIRE(out.find("\"profile\":\"data2b_celsius\"") != std::string::npos);
   REQUIRE(out.find("\"position\":1") != std::string::npos);
@@ -393,8 +412,7 @@ TEST_CASE("Weishaupt room writes reproduce captured 5023 telegrams",
   }
 }
 
-TEST_CASE("Standard writes preserve bytes even for a 5023 prefix",
-          "[Command]") {
+TEST_CASE("Standard writes derive NN even for a 5023 prefix", "[Command]") {
   const char* prefixes[] = {"50b509040e3300", "70502309ab0500"};
   for (auto prefix : prefixes) {
     std::string json =
@@ -408,18 +426,46 @@ TEST_CASE("Standard writes preserve bytes even for a 5023 prefix",
     const uint8_t value[] = {0xaa, 0x00};
     auto frame =
         cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 2));
-    auto expected = ebus::makeSequence(cmd.getWriteCmd(command_manager));
+    uint8_t prefix_buf[8];
+    size_t prefix_len = ebus::toBytes(prefix, prefix_buf, sizeof(prefix_buf));
+    // write_cmd NN is discarded; derived = wid_len-2 + value.size().
+    prefix_buf[3] = static_cast<uint8_t>(prefix_len - 2);
+    auto expected = ebus::makeSequence(ebus::ByteView(prefix_buf, prefix_len));
     expected.append(ebus::makeSequence(ebus::ByteView(value, 2)));
     REQUIRE(frame == expected);
   }
 }
 
-TEST_CASE("Malformed opted-in writes are rejected", "[Command]") {
-  const std::string json = R"({
-  "key": "badwrite",
-  "name": "Bad",
+TEST_CASE("Structurally malformed weishaupt writes are rejected", "[Command]") {
+  // NN is always derived now; rejection comes from structural checks
+  // (PB/SB, wid length, value length), not from a captured NN byte.
+  const char* bad_hex[] = {"70ff2309000500",     // PB != 0x50
+                           "7050ff09000500",     // SB != 0x23
+                           "705023090005",       // wid shorter than 5 bytes
+                           "7050230900050000"};  // wid longer than 5 bytes
+  for (auto hex : bad_hex) {
+    std::string json =
+        std::string(
+            R"({"key":"badwrite","name":"Bad","read_cmd":"085003019e","write_cmd":")") +
+        hex +
+        R"(","write_type":"weishaupt","interval":60,"master":false,)"
+        R"("fields":[{"name":"value","profile":"uint16","position":1}]})";
+    JsonReader reader(json);
+    Command cmd = Command::fromJson(reader);
+    const uint8_t value[] = {0xaa, 0x00};
+    REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 2))
+                .empty());
+    REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 1))
+                .empty());
+  }
+
+  // Well-formed structure: 2-byte value builds the 13-byte frame,
+  // any other value length is rejected.
+  const std::string fixed_json = R"({
+  "key": "goodwrite",
+  "name": "Good",
   "read_cmd": "085003019e",
-  "write_cmd": "70502308ab0500",
+  "write_cmd": "70502309000500",
   "write_encoding": "weishaupt",
   "fields": [
     {
@@ -429,19 +475,15 @@ TEST_CASE("Malformed opted-in writes are rejected", "[Command]") {
     }
   ]
 })";
-  JsonReader reader(json);
-  Command cmd = Command::fromJson(reader);
+  JsonReader fixed_reader(fixed_json);
+  Command fixed_cmd = Command::fromJson(fixed_reader);
   const uint8_t value[] = {0xaa, 0x00};
-  REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 2))
-              .empty());
-  REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 1))
-              .empty());
-  const uint8_t valid_prefix[] = {0x70, 0x50, 0x23, 9, 0, 5, 0};
-  PollSequence prefix;
-  prefix.assign(ebus::ByteView(valid_prefix, 7));
-  cmd.setWriteCmd(std::move(prefix), command_manager);
-  REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 1))
-              .empty());
+  REQUIRE(
+      fixed_cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 2))
+          .size() == 13);
+  REQUIRE(
+      fixed_cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 1))
+          .empty());
 }
 
 TEST_CASE("Write types reject unknown names and non-strings", "[Command]") {
@@ -488,10 +530,11 @@ TEST_CASE("Command evaluate rejects write_type unless legacy is allowed",
   JsonReader direct_reader(json);
   Command cmd = Command::fromJson(direct_reader);
   REQUIRE(cmd.getWriteEncoding() == command_types::Encoding::weishaupt);
-  // write_encoding itself stays accepted by both forms.
+  // write_encoding itself stays accepted by both forms; the split schema
+  // carries no legacy key, so it must not flag the command for a rewrite.
   const std::string renamed =
-      R"({"key":"01","name":"T","read_cmd":"085003019e",)"
-      R"("write_cmd":"70502309000500","interval":0,"master":false,)"
+      R"({"key":"01","name":"T","zz":"08","pbsb":"5003","dx":"9e",)"
+      R"("wpbsb":"5023","wdx":"000500","interval":0,"master":false,)"
       R"("write_encoding":"weishaupt","fields":[{"name":"value",)"
       R"("profile":"uint16","position":1}]})";
   JsonReader renamed_reader(renamed);
@@ -503,7 +546,8 @@ TEST_CASE("Command evaluate rejects write_type unless legacy is allowed",
   REQUIRE_FALSE(renamed_legacy);
 }
 
-TEST_CASE("Explicit simple writes preserve the existing bytes", "[Command]") {
+TEST_CASE("Explicit simple writes derive NN and preserve data bytes",
+          "[Command]") {
   const std::string json = R"({
   "key": "simple_type",
   "name": "Simple",
@@ -524,7 +568,11 @@ TEST_CASE("Explicit simple writes preserve the existing bytes", "[Command]") {
   Command cmd = Command::fromJson(reader);
   REQUIRE(cmd.getWriteEncoding() == command_types::Encoding::simple);
   const uint8_t value[] = {0xaa, 0};
-  auto expected = ebus::makeSequence(cmd.getWriteCmd(command_manager));
+  // NN byte (09) is discarded: derived = wid_len-2 + 2 = 05; the D tail
+  // (ab 05 00) is preserved byte-exact.
+  const uint8_t prefix_bytes[] = {0x70, 0x50, 0x23, 0x05, 0xab, 0x05, 0x00};
+  auto expected =
+      ebus::makeSequence(ebus::ByteView(prefix_bytes, sizeof(prefix_bytes)));
   expected.append(ebus::makeSequence(ebus::ByteView(value, 2)));
   REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 2)) ==
           expected);
@@ -534,8 +582,10 @@ TEST_CASE("Command multi-field object write encodes every field", "[Command]") {
   const std::string json = R"({
   "key": "mf",
   "name": "MF",
-  "read_cmd": "50030100",
-  "write_cmd": "50b509020400",
+  "zz": "50",
+  "pbsb": "0301",
+  "wpbsb": "b509",
+  "wdx": "0400",
   "interval": 0,
   "master": false,
   "fields": [
@@ -575,8 +625,10 @@ TEST_CASE("Command multi-field write auto-pads ign fillers", "[Command]") {
   const std::string json = R"({
   "key": "ignmf",
   "name": "IgnMF",
-  "read_cmd": "50030100",
-  "write_cmd": "50b509020400",
+  "zz": "50",
+  "pbsb": "0301",
+  "wpbsb": "b509",
+  "wdx": "0400",
   "interval": 0,
   "master": false,
   "fields": [
@@ -616,8 +668,10 @@ TEST_CASE("Command single-field accepts scalar and object forms", "[Command]") {
   const std::string json = R"({
   "key": "sf",
   "name": "SF",
-  "read_cmd": "50030100",
-  "write_cmd": "50b509020400",
+  "zz": "50",
+  "pbsb": "0301",
+  "wpbsb": "b509",
+  "wdx": "0400",
   "interval": 0,
   "master": false,
   "fields": [
@@ -648,7 +702,7 @@ TEST_CASE("Tabular write types reject boolean and unknown values",
             R"(["tab_type","Type","75502203700500","70502309000500",60,false,[{"name":"value","profile":"uint16","position":1}],)") +
         type + "]";
     JsonReader reader(row);
-    Command cmd = Command::fromTabular(reader);
+    Command cmd = Command::fromTabular(reader, true);
     REQUIRE(cmd.getWriteEncoding() == command_types::Encoding::invalid);
     const uint8_t value[] = {0xd2, 0};
     REQUIRE(cmd.buildWriteSequence(command_manager, ebus::ByteView(value, 2))
@@ -671,6 +725,257 @@ TEST_CASE("Command builds fieldless write without a value", "[Command]") {
   const uint8_t expect[] = {0x08, 0xb5, 0x06, 0x01, 0x01};
   REQUIRE(seq.size() == sizeof(expect));
   for (size_t i = 0; i < sizeof(expect); i++) REQUIRE(seq[i] == expect[i]);
+}
+
+TEST_CASE("Command buildReadCmd copies the stored read telegram", "[Command]") {
+  std::string json =
+      R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
+      R"("master":true,"fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  uint8_t buf[ebus::detail::SequenceLimits::poll_capacity];
+  const size_t len = cmd.buildReadCmd(buf, sizeof(buf));
+  const uint8_t expect[] = {0xfe, 0x07, 0x00, 0x09};
+  REQUIRE(len == sizeof(expect));
+  for (size_t i = 0; i < len; i++) REQUIRE(buf[i] == expect[i]);
+
+  // A buffer that cannot hold the telegram and a null buffer both mean
+  // "cannot build" (0), never a partial copy.
+  REQUIRE(cmd.buildReadCmd(buf, len - 1) == 0);
+  REQUIRE(cmd.buildReadCmd(nullptr, sizeof(buf)) == 0);
+}
+
+TEST_CASE("Command buildWriteCmd prepends the stored write prefix",
+          "[Command]") {
+  const std::string json = R"({
+  "key": "simple_type",
+  "name": "Simple",
+  "read_cmd": "085003019e",
+  "write_cmd": "70502309ab0500",
+  "write_encoding": "simple",
+  "fields": [
+    {
+      "name": "value",
+      "profile": "uint16",
+      "position": 1
+    }
+  ]
+})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  const uint8_t value[] = {0xaa, 0};
+  // The stored write NN is discarded; it is re-derived as
+  // wid_len-2 + value.size() = 3 + 2 = 5, the data tail stays byte-exact.
+  const uint8_t prefix[] = {0x70, 0x50, 0x23, 0x05, 0xab, 0x05, 0x00};
+  auto expected = ebus::makeSequence(ebus::ByteView(prefix, sizeof(prefix)));
+  expected.append(ebus::makeSequence(ebus::ByteView(value, 2)));
+  REQUIRE(cmd.buildWriteCmd(ebus::ByteView(value, 2)) == expected);
+}
+
+TEST_CASE("Command compact schema derives read NN", "[Command]") {
+  std::string json =
+      R"({"key":"01","name":"T","zz":"fe","pbsb":"b516","dx":"01",)"
+      R"("interval":0,"master":true,)"
+      R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  REQUIRE(cmd.hasNnOverride() == false);
+  REQUIRE(cmd.hasWriteCmd() == false);
+
+  uint8_t buf[10];
+  size_t len = cmd.buildReadCmd(buf, sizeof(buf));
+  REQUIRE(len == 5);
+  REQUIRE(buf[0] == 0xfe);
+  REQUIRE(buf[1] == 0xb5);
+  REQUIRE(buf[2] == 0x16);
+  REQUIRE(buf[3] == 0x01);  // derived NN = len(id)-2
+  REQUIRE(buf[4] == 0x01);
+}
+
+TEST_CASE("Command explicit nn overrides derived NN", "[Command]") {
+  std::string json =
+      R"({"key":"01","name":"T","zz":"fe","pbsb":"b516","dx":"01","nn":"03",)"
+      R"("interval":0,"master":true,)"
+      R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  REQUIRE(cmd.hasNnOverride() == true);
+  REQUIRE(cmd.getNn().size() == 1);
+  REQUIRE(cmd.getNn()[0] == 0x03);
+
+  uint8_t buf[10];
+  size_t len = cmd.buildReadCmd(buf, sizeof(buf));
+  REQUIRE(len == 5);
+  REQUIRE(buf[3] == 0x03);
+  REQUIRE(buf[4] == 0x01);
+}
+
+TEST_CASE("Command buildWriteCmd derives NN from value", "[Command]") {
+  std::string json =
+      R"({"key":"32","name":"W","zz":"50","wpbsb":"b509","wdx":"0e3300",)"
+      R"("interval":0,"master":false,)"
+      R"("fields":[{"name":"v","profile":"data1c_celsius","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  REQUIRE(cmd.hasWriteCmd() == true);
+
+  uint8_t vb[] = {0xaa};
+  ebus::Sequence seq = cmd.buildWriteCmd(ebus::ByteView(vb, 1));
+  REQUIRE(seq.size() == 8);
+  const uint8_t expect[] = {0x50, 0xb5, 0x09, 0x04, 0x0e, 0x33, 0x00, 0xaa};
+  for (size_t i = 0; i < sizeof(expect); i++) REQUIRE(seq[i] == expect[i]);
+}
+
+TEST_CASE("Command buildWriteCmd is empty for read-only command", "[Command]") {
+  std::string json = R"({"key":"01","name":"T","zz":"fe","pbsb":"0700",)"
+                     R"("interval":0,"master":true,)"
+                     R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+                     R"("ha_profile":""}]})";
+  JsonReader reader(json);
+  Command cmd = Command::fromJson(reader);
+
+  REQUIRE(cmd.hasWriteCmd() == false);
+  uint8_t vb[] = {0xaa};
+  REQUIRE(cmd.buildWriteCmd(ebus::ByteView(vb, 1)).empty());
+}
+
+TEST_CASE("Command legacy read_cmd round-trips byte-exact", "[Command]") {
+  SECTION("Derivable NN matches stored NN") {
+    std::string json =
+        R"({"key":"01","name":"T","read_cmd":"50b504020d00",)"
+        R"("interval":0,"master":false,)"
+        R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+        R"("ha_profile":""}]})";
+    JsonReader reader(json);
+    Command cmd = Command::fromJson(reader);
+
+    REQUIRE(cmd.hasNnOverride() == false);
+    uint8_t buf[10];
+    size_t len = cmd.buildReadCmd(buf, sizeof(buf));
+    REQUIRE(len == 6);
+    const uint8_t expect[] = {0x50, 0xb5, 0x04, 0x02, 0x0d, 0x00};
+    for (size_t i = 0; i < sizeof(expect); i++) REQUIRE(buf[i] == expect[i]);
+  }
+
+  SECTION("Divergent NN becomes explicit override") {
+    std::string json =
+        R"({"key":"01","name":"T","read_cmd":"feb5160301",)"
+        R"("interval":0,"master":true,)"
+        R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+        R"("ha_profile":""}]})";
+    JsonReader reader(json);
+    Command cmd = Command::fromJson(reader);
+
+    REQUIRE(cmd.hasNnOverride() == true);
+    uint8_t buf[10];
+    size_t len = cmd.buildReadCmd(buf, sizeof(buf));
+    REQUIRE(len == 5);
+    const uint8_t expect[] = {0xfe, 0xb5, 0x16, 0x03, 0x01};
+    for (size_t i = 0; i < sizeof(expect); i++) REQUIRE(buf[i] == expect[i]);
+  }
+
+  SECTION("No-tail read keeps original NN") {
+    std::string json =
+        R"({"key":"01","name":"T","read_cmd":"fe070009",)"
+        R"("interval":0,"master":true,)"
+        R"("fields":[{"name":"v","profile":"data2b_celsius","position":1,)"
+        R"("ha_profile":"sensor_temperature"}]})";
+    JsonReader reader(json);
+    Command cmd = Command::fromJson(reader);
+
+    REQUIRE(cmd.getId().size() == 2);
+    REQUIRE(cmd.hasNnOverride() == true);
+    uint8_t buf[10];
+    size_t len = cmd.buildReadCmd(buf, sizeof(buf));
+    REQUIRE(len == 4);
+    const uint8_t expect[] = {0xfe, 0x07, 0x00, 0x09};
+    for (size_t i = 0; i < sizeof(expect); i++) REQUIRE(buf[i] == expect[i]);
+  }
+}
+
+TEST_CASE("Command matches requires id and exact bytes", "[Command]") {
+  SECTION("Idless command never matches") {
+    std::string json =
+        R"({"key":"01","name":"T","zz":"fe","interval":0,"master":true,)"
+        R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+        R"("ha_profile":""}]})";
+    JsonReader reader(json);
+    Command cmd = Command::fromJson(reader);
+
+    uint8_t bytes[] = {0x10, 0xfe, 0x07, 0x00, 0x09};
+    REQUIRE(cmd.matches(ebus::ByteView(bytes, sizeof(bytes))) == false);
+  }
+
+  SECTION("Exact match including NN byte") {
+    std::string json =
+        R"({"key":"01","name":"T","read_cmd":"feb5160301",)"
+        R"("interval":0,"master":true,)"
+        R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+        R"("ha_profile":""}]})";
+    JsonReader reader(json);
+    Command cmd = Command::fromJson(reader);
+
+    uint8_t hit[] = {0x00, 0xfe, 0xb5, 0x16, 0x03, 0x01};
+    REQUIRE(cmd.matches(ebus::ByteView(hit, sizeof(hit))) == true);
+
+    uint8_t miss[] = {0x00, 0xfe, 0xb5, 0x16, 0x04, 0x01};
+    REQUIRE(cmd.matches(ebus::ByteView(miss, sizeof(miss))) == false);
+  }
+}
+
+TEST_CASE("Command evaluate accepts split schema", "[Command]") {
+  std::string json =
+      R"({"key":"01","name":"T","zz":"fe","pbsb":"0700","wpbsb":"0700","wdx":"0e",)"
+      R"("interval":0,"master":true,)"
+      R"("fields":[{"name":"v","profile":"data2b_celsius","position":1,)"
+      R"("ha_profile":"sensor_temperature"}]})";
+  JsonReader reader(json);
+  REQUIRE(Command::evaluate(reader).empty());
+
+  std::string no_zz =
+      R"({"key":"01","name":"T","pbsb":"0700","interval":0,"master":true,)"
+      R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader r2(no_zz);
+  std::string_view error = Command::evaluate(r2);
+  REQUIRE_FALSE(error.empty());
+  REQUIRE(error.find("zz") != std::string_view::npos);
+}
+
+TEST_CASE("Command evaluate rejects retired id/wid keys", "[Command]") {
+  const char* fixtures[] = {
+      R"({"key":"01","name":"T","zz":"fe","id":"0700","interval":0,)"
+      R"("master":true,"fields":[{"name":"v","profile":"uint8",)"
+      R"("position":1,"ha_profile":""}]})",
+      R"({"key":"01","name":"T","zz":"fe","wid":"07000e","interval":0,)"
+      R"("master":true,"fields":[{"name":"v","profile":"uint8",)"
+      R"("position":1,"ha_profile":""}]})",
+  };
+  for (const char* json : fixtures) {
+    JsonReader reader(json);
+    std::string_view error = Command::evaluate(reader);
+    REQUIRE_FALSE(error.empty());
+    REQUIRE(error.find("Unsupported key") != std::string_view::npos);
+  }
+  // dx/wdx without their PBSB half is rejected too.
+  std::string orphan_dx =
+      R"({"key":"01","name":"T","zz":"fe","pbsb":"","dx":"0d3300",)"
+      R"("interval":0,"master":true,)"
+      R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+  JsonReader reader(orphan_dx);
+  std::string_view error = Command::evaluate(reader);
+  REQUIRE_FALSE(error.empty());
+  REQUIRE(error.find("dx") != std::string_view::npos);
 }
 
 TEST_CASE("Command bits map parses and expands payload per bit", "[Command]") {
@@ -716,7 +1021,7 @@ TEST_CASE("Command bits map parses and expands payload per bit", "[Command]") {
 TEST_CASE("Command evaluate rejects malformed bits maps", "[Command]") {
   SECTION("Non-object bits") {
     std::string json =
-        R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
+        R"({"key":"01","name":"T","zz":"fe","pbsb":"0700","interval":0,)"
         R"("master":true,"fields":[{"name":"v","profile":"uint8",)"
         R"("position":1,"ha_profile":"binary_sensor","bits":"nope"}]})";
     JsonReader reader(json);
@@ -727,7 +1032,7 @@ TEST_CASE("Command evaluate rejects malformed bits maps", "[Command]") {
 
   SECTION("Non-dense bit indices") {
     std::string json =
-        R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
+        R"({"key":"01","name":"T","zz":"fe","pbsb":"0700","interval":0,)"
         R"("master":true,"fields":[{"name":"v","profile":"uint8",)"
         R"("position":1,"ha_profile":"binary_sensor",)"
         R"("bits":{"bi":0,"bi_2":2}}]})";
@@ -738,7 +1043,7 @@ TEST_CASE("Command evaluate rejects malformed bits maps", "[Command]") {
 
   SECTION("More than 8 bits") {
     std::string json =
-        R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
+        R"({"key":"01","name":"T","zz":"fe","pbsb":"0700","interval":0,)"
         R"("master":true,"fields":[{"name":"v","profile":"uint8",)"
         R"("position":1,"ha_profile":"binary_sensor","bits":{)";
     for (int i = 0; i < 9; ++i) {
@@ -750,63 +1055,4 @@ TEST_CASE("Command evaluate rejects malformed bits maps", "[Command]") {
     std::string_view error = Command::evaluate(reader);
     REQUIRE_FALSE(error.empty());
   }
-}
-
-TEST_CASE("Command buildReadCmd copies the stored read telegram", "[Command]") {
-  std::string json =
-      R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
-      R"("master":true,"fields":[{"name":"v","profile":"uint8","position":1,)"
-      R"("ha_profile":""}]})";
-  JsonReader reader(json);
-  Command cmd = Command::fromJson(reader);
-
-  uint8_t buf[ebus::detail::SequenceLimits::poll_capacity];
-  const size_t len = cmd.buildReadCmd(buf, sizeof(buf));
-  const uint8_t expect[] = {0xfe, 0x07, 0x00, 0x09};
-  REQUIRE(len == sizeof(expect));
-  for (size_t i = 0; i < len; i++) REQUIRE(buf[i] == expect[i]);
-
-  // A buffer that cannot hold the telegram and a null buffer both mean
-  // "cannot build" (0), never a partial copy.
-  REQUIRE(cmd.buildReadCmd(buf, len - 1) == 0);
-  REQUIRE(cmd.buildReadCmd(nullptr, sizeof(buf)) == 0);
-}
-
-TEST_CASE("Command buildWriteCmd prepends the stored write prefix",
-          "[Command]") {
-  const std::string json = R"({
-  "key": "simple_type",
-  "name": "Simple",
-  "read_cmd": "085003019e",
-  "write_cmd": "70502309ab0500",
-  "write_encoding": "simple",
-  "fields": [
-    {
-      "name": "value",
-      "profile": "uint16",
-      "position": 1
-    }
-  ]
-})";
-  JsonReader reader(json);
-  Command cmd = Command::fromJson(reader);
-
-  const uint8_t value[] = {0xaa, 0};
-  auto expected = ebus::makeSequence(cmd.getWriteCmd(command_manager));
-  expected.append(ebus::makeSequence(ebus::ByteView(value, 2)));
-  REQUIRE(cmd.buildWriteCmd(command_manager, ebus::ByteView(value, 2)) ==
-          expected);
-}
-
-TEST_CASE("Command buildWriteCmd is empty for read-only command", "[Command]") {
-  std::string json =
-      R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"
-      R"("master":true,"fields":[{"name":"v","profile":"uint8","position":1,)"
-      R"("ha_profile":""}]})";
-  JsonReader reader(json);
-  Command cmd = Command::fromJson(reader);
-
-  REQUIRE(cmd.hasWriteCmd() == false);
-  uint8_t vb[] = {0xaa};
-  REQUIRE(cmd.buildWriteCmd(command_manager, ebus::ByteView(vb, 1)).empty());
 }

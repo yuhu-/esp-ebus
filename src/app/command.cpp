@@ -119,49 +119,48 @@ const char* Command::getWriteEncodingName() const {
   }
 }
 
-ebus::Sequence Command::buildWriteCmd(const CommandManager& manager,
-                                      ebus::ByteView value) const {
-  const auto prefix = getWriteCmd(manager);
-  if (prefix.empty()) return {};
-  auto result = ebus::makeSequence(prefix);
-  result.append(ebus::makeSequence(value));
-  return result;
-}
-
-ebus::Sequence Command::buildWriteSequence(const CommandManager& manager,
+ebus::Sequence Command::buildWriteSequence(const CommandManager&,
                                            ebus::ByteView value) const {
   if (!hasWriteCmd() || (value.empty() && !canWriteWithoutValue())) return {};
 
   if (write_encoding_ == command_types::Encoding::simple) {
-    return buildWriteCmd(manager, value);
+    return buildWriteCmd(value);
   }
   if (write_encoding_ != command_types::Encoding::weishaupt) return {};
-
-  const auto prefix = getWriteCmd(manager);
 
   // Prefix: destination, PB, SB, NN, checksum placeholder, parameter ID.
   constexpr size_t prefix_size = 7;
   constexpr size_t value_size = 2;
+  constexpr size_t suffix_size = 4;
   constexpr size_t checksum_offset = 4;
   constexpr size_t parameter_offset = checksum_offset + 1;
   constexpr uint8_t suffix[] = {0x5d, 0x01, 0x00, 0x00};
 
-  if (prefix.size() != prefix_size || prefix[1] != 0x50 || prefix[2] != 0x23 ||
-      prefix[3] != 9 || value.size() != value_size) {
+  if (value.size() != value_size || wid_len_ != prefix_size - 2 ||
+      wid_[0] != 0x50 || wid_[1] != 0x23) {
     return {};
   }
 
-  auto result = ebus::makeSequence(prefix);
-  result.append(ebus::makeSequence(value));
-  result.append(ebus::makeSequence(ebus::ByteView(suffix, sizeof(suffix))));
+  // The weishaupt data bytes are crc placeholder + parameter + value +
+  // suffix; NN is always derived (the guards above pin it at 9).
+  const uint8_t nn =
+      static_cast<uint8_t>(wid_len_ - 2 + value.size() + suffix_size);
+
+  uint8_t frame[prefix_size + value_size + suffix_size];
+  frame[0] = zz_;
+  frame[1] = wid_[0];
+  frame[2] = wid_[1];
+  frame[3] = nn;
+  frame[checksum_offset] = wid_[2];
+  frame[checksum_offset + 1] = wid_[3];
+  frame[checksum_offset + 2] = wid_[4];
+  std::memcpy(frame + prefix_size, value.data(), value.size());
+  std::memcpy(frame + prefix_size + value_size, suffix, suffix_size);
 
   // Cover the parameter ID, encoded value and suffix, excluding the header.
-  const ebus::ByteView payload(result.data() + parameter_offset,
-                               result.size() - parameter_offset);
-  const uint8_t checksum = weishauptChecksum(payload);
-  uint8_t frame[prefix_size + value_size + sizeof(suffix)];
-  std::copy(result.begin(), result.end(), frame);
-  frame[checksum_offset] = checksum;
+  const ebus::ByteView payload(frame + parameter_offset,
+                               sizeof(frame) - parameter_offset);
+  frame[checksum_offset] = weishauptChecksum(payload);
   return ebus::makeSequence(ebus::ByteView(frame, sizeof(frame)));
 }
 
@@ -193,23 +192,18 @@ std::string_view Command::getName() const {
   return StringPool::instance().lookup(name_id_);
 }
 
-ebus::ByteView Command::getReadCmd() const {
-  return ebus::ByteView(read_cmd_.data(), read_cmd_.size());
+ebus::ByteView Command::getZz() const { return ebus::ByteView(&zz_, 1); }
+
+ebus::ByteView Command::getId() const { return ebus::ByteView(id_, id_len_); }
+
+ebus::ByteView Command::getWid() const {
+  return ebus::ByteView(wid_, wid_len_);
 }
 
-size_t Command::buildReadCmd(uint8_t* out, size_t cap) const {
-  const size_t len = read_cmd_.size();
-  if (len == 0 || out == nullptr || cap < len) return 0;
-  std::copy(read_cmd_.begin(), read_cmd_.end(), out);
-  return len;
-}
+bool Command::hasNnOverride() const { return has_nn_ovr_; }
 
-bool Command::hasWriteCmd() const { return write_cmd_idx_ != 0; }
-
-ebus::ByteView Command::getWriteCmd(
-    const CommandManager& command_manager) const {
-  if (write_cmd_idx_ == 0) return {};
-  return command_manager.getWriteCmd(write_cmd_idx_ - 1);
+ebus::ByteView Command::getNn() const {
+  return has_nn_ovr_ ? ebus::ByteView(&nn_ovr_, 1) : ebus::ByteView();
 }
 
 bool Command::canWriteWithoutValue() const {
@@ -217,24 +211,94 @@ bool Command::canWriteWithoutValue() const {
          write_encoding_ == command_types::Encoding::simple;
 }
 
-void Command::setWriteCmd(PollSequence&& cmd, CommandManager& command_manager) {
-  if (cmd.empty()) {
-    write_cmd_idx_ = 0;
+bool Command::hasWriteCmd() const { return wid_len_ != 0; }
+
+size_t Command::buildReadCmd(uint8_t* out, size_t cap) const {
+  if (id_len_ < 2) return 0;
+  const size_t need = 4 + (id_len_ - 2);  // ZZ PB SB NN + D tail
+  if (out == nullptr || cap < need) return 0;
+  out[0] = zz_;
+  out[1] = id_[0];
+  out[2] = id_[1];
+  out[3] = has_nn_ovr_ ? nn_ovr_ : static_cast<uint8_t>(id_len_ - 2);
+  if (id_len_ > 2) std::memcpy(out + 4, id_ + 2, id_len_ - 2);
+  return need;
+}
+
+ebus::Sequence Command::buildWriteCmd(ebus::ByteView value) const {
+  if (wid_len_ < 2) return {};
+  const size_t data_len = wid_len_ - 2 + value.size();
+  if (data_len > ebus::detail::SequenceLimits::max_data_bytes) return {};
+  uint8_t buf[4 + 6 + ebus::detail::SequenceLimits::max_data_bytes];
+  size_t len = 0;
+  buf[len++] = zz_;
+  buf[len++] = wid_[0];
+  buf[len++] = wid_[1];
+  buf[len++] = static_cast<uint8_t>(data_len);
+  if (wid_len_ > 2) std::memcpy(buf + len, wid_ + 2, wid_len_ - 2);
+  len += wid_len_ - 2;
+  if (!value.empty()) std::memcpy(buf + len, value.data(), value.size());
+  len += value.size();
+  return ebus::makeSequence(ebus::ByteView(buf, len));
+}
+
+void Command::setIdBytes(ebus::ByteView bytes) {
+  if (bytes.size() < 2 || bytes.size() > 6) {
+    id_len_ = 0;
     return;
   }
-  // Try to find existing matching write_cmd
-  for (size_t i = 0; i < command_manager.getWriteCmdCount(); ++i) {
-    if (command_manager.getWriteCmd(i) == cmd) {
-      write_cmd_idx_ = static_cast<uint8_t>(i + 1);
-      return;
-    }
+  std::memcpy(id_, bytes.data(), bytes.size());
+  id_len_ = static_cast<uint8_t>(bytes.size());
+}
+
+void Command::setWidBytes(ebus::ByteView bytes) {
+  if (bytes.size() < 2 || bytes.size() > 6) {
+    wid_len_ = 0;
+    return;
   }
-  // Add new write_cmd if there's space
-  if (command_manager.addWriteCmd(std::move(cmd))) {
-    write_cmd_idx_ = static_cast<uint8_t>(command_manager.getWriteCmdCount());
+  std::memcpy(wid_, bytes.data(), bytes.size());
+  wid_len_ = static_cast<uint8_t>(bytes.size());
+}
+
+void Command::setLegacyReadCmd(ebus::ByteView bytes) {
+  // Wire hex: ZZ PB SB NN D... -> id = PB SB D...
+  if (bytes.size() < 4) return;
+  const size_t tail = bytes.size() - 4;
+  if (2 + tail > 6) {
+    logger.warn("Command: legacy read_cmd id longer than 6 bytes, ignored");
+    id_len_ = 0;
+    return;
+  }
+  zz_ = bytes[0];
+  id_[0] = bytes[1];
+  id_[1] = bytes[2];
+  if (tail > 0) std::memcpy(id_ + 2, bytes.data() + 4, tail);
+  id_len_ = static_cast<uint8_t>(2 + tail);
+  if (bytes[3] == tail) {
+    // NN equals len(id)-2: derivable at build time.
+    has_nn_ovr_ = false;
   } else {
-    write_cmd_idx_ = 0;  // No space
+    has_nn_ovr_ = true;
+    nn_ovr_ = bytes[3];
   }
+}
+
+void Command::setLegacyWriteCmd(ebus::ByteView bytes) {
+  // Wire hex: ZZ PB SB NN D... -> wid = PB SB D...; the NN byte is
+  // discarded - write NN is always derived at build time from the wid
+  // length plus the encoded value length.
+  if (bytes.size() < 4) return;
+  const size_t tail = bytes.size() - 4;
+  if (2 + tail > 6) {
+    logger.warn("Command: legacy write_cmd id longer than 6 bytes, ignored");
+    wid_len_ = 0;
+    return;
+  }
+  zz_ = bytes[0];
+  wid_[0] = bytes[1];
+  wid_[1] = bytes[2];
+  if (tail > 0) std::memcpy(wid_ + 2, bytes.data() + 4, tail);
+  wid_len_ = static_cast<uint8_t>(2 + tail);
 }
 
 bool Command::getActive() const { return interval_ > 0; }
@@ -403,7 +467,10 @@ bool Command::writeFieldBits(ebus::detail::JsonWriter& writer, size_t i) const {
 }
 
 bool Command::matches(ebus::ByteView master_view) const {
-  return ebus::matches(master_view, read_cmd_, 1);
+  uint8_t buf[10];
+  size_t len = buildReadCmd(buf, sizeof(buf));
+  if (len == 0) return false;
+  return ebus::matches(master_view, ebus::ByteView(buf, len), 1);
 }
 
 void Command::writeFieldValue(ebus::detail::JsonWriter& writer,
@@ -824,6 +891,19 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
     pending_max[i] = std::numeric_limits<float>::quiet_NaN();
   }
 
+  // Split address halves are buffered: JSON field order is not guaranteed,
+  // so pbsb and dx (and the write-side pair) concatenate after the loop.
+  uint8_t pbsb_buf[2] = {};
+  size_t pbsb_len = 0;
+  uint8_t dx_buf[4] = {};
+  size_t dx_len = 0;
+  uint8_t wpbsb_buf[2] = {};
+  size_t wpbsb_len = 0;
+  uint8_t wdx_buf[4] = {};
+  size_t wdx_len = 0;
+  bool have_split_id = false;
+  bool have_split_wid = false;
+
   reader.forEachField([&](std::string_view key, ebus::detail::JsonReader& r) {
     auto token = r.next();
     if (key == "key")
@@ -833,18 +913,47 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
     else if (key == "read_cmd") {
       uint8_t hex_buf[64];
       size_t hex_len = ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf));
-      command.read_cmd_.assign(ebus::ByteView(hex_buf, hex_len));
+      command.setLegacyReadCmd(ebus::ByteView(hex_buf, hex_len));
     } else if (key == "write_cmd") {
       uint8_t hex_buf[64];
       size_t hex_len = ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf));
-      PollSequence write_cmd;
-      write_cmd.assign(ebus::ByteView(hex_buf, hex_len));
-      command.setWriteCmd(std::move(write_cmd), command_manager);
+      command.setLegacyWriteCmd(ebus::ByteView(hex_buf, hex_len));
     } else if (key == "write_encoding" || key == "write_type")
       command.write_encoding_ = token == ebus::detail::JsonReader::Token::string
                                     ? parseWriteEncoding(r.value())
                                     : command_types::Encoding::invalid;
-    else if (key == "interval")
+    else if (key == "zz") {
+      uint8_t hex_buf[8];
+      if (ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf)) == 1) {
+        command.zz_ = hex_buf[0];
+      }
+    } else if (key == "id") {
+      uint8_t hex_buf[8];
+      size_t hex_len = ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf));
+      command.setIdBytes(ebus::ByteView(hex_buf, hex_len));
+    } else if (key == "wid") {
+      uint8_t hex_buf[8];
+      size_t hex_len = ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf));
+      command.setWidBytes(ebus::ByteView(hex_buf, hex_len));
+    } else if (key == "pbsb") {
+      pbsb_len = ebus::toBytes(r.value(), pbsb_buf, sizeof(pbsb_buf));
+      have_split_id = true;
+    } else if (key == "dx") {
+      dx_len = ebus::toBytes(r.value(), dx_buf, sizeof(dx_buf));
+      have_split_id = true;
+    } else if (key == "wpbsb") {
+      wpbsb_len = ebus::toBytes(r.value(), wpbsb_buf, sizeof(wpbsb_buf));
+      have_split_wid = true;
+    } else if (key == "wdx") {
+      wdx_len = ebus::toBytes(r.value(), wdx_buf, sizeof(wdx_buf));
+      have_split_wid = true;
+    } else if (key == "nn") {
+      uint8_t hex_buf[8];
+      if (ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf)) == 1) {
+        command.has_nn_ovr_ = true;
+        command.nn_ovr_ = hex_buf[0];
+      }
+    } else if (key == "interval")
       command.interval_ = r.asNum<uint16_t>();
     else if (key == "master")
       command.master_ = r.asBool();
@@ -902,6 +1011,19 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
     }
   }
 
+  if (have_split_id) {
+    uint8_t id_bytes[6] = {};
+    std::memcpy(id_bytes, pbsb_buf, pbsb_len);
+    std::memcpy(id_bytes + pbsb_len, dx_buf, dx_len);
+    command.setIdBytes(ebus::ByteView(id_bytes, pbsb_len + dx_len));
+  }
+  if (have_split_wid) {
+    uint8_t wid_bytes[6] = {};
+    std::memcpy(wid_bytes, wpbsb_buf, wpbsb_len);
+    std::memcpy(wid_bytes + wpbsb_len, wdx_buf, wdx_len);
+    command.setWidBytes(ebus::ByteView(wid_bytes, wpbsb_len + wdx_len));
+  }
+
   command.session_id_ = 0;
   command.poll_id_ = 0;
   command.last_ = 0;
@@ -909,10 +1031,67 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
   return command;
 }
 
-Command Command::fromTabular(ebus::detail::JsonReader& reader) {
+Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
+                             bool has_nn, bool split) {
   Command command;
   if (reader.next() != ebus::detail::JsonReader::Token::array_start)
     return command;
+
+  // Column layout mirrors the saveCommands header: legacy rows carry the
+  // wire hex (read_cmd/write_cmd), compact rows carry zz/id/[nn]/wid, split
+  // rows carry zz/pbsb/dx/[nn]/wpbsb/wdx. The split halves are buffered and
+  // concatenated after the loop (column order is header-defined).
+  enum Col {
+    kKey,
+    kName,
+    kRead,
+    kWrite,
+    kZz,
+    kId,
+    kNn,
+    kWid,
+    kPbsb,
+    kDx,
+    kWpbsb,
+    kWdx,
+    kInterval,
+    kMaster,
+    kFields
+  };
+  static constexpr Col legacy_cols[] = {kKey,      kName,   kRead,  kWrite,
+                                        kInterval, kMaster, kFields};
+  static constexpr Col compact_cols_nn[] = {
+      kKey, kName, kZz, kId, kNn, kWid, kInterval, kMaster, kFields};
+  static constexpr Col compact_cols[] = {kKey, kName,     kZz,     kId,
+                                         kWid, kInterval, kMaster, kFields};
+  static constexpr Col split_cols_nn[] = {kKey,      kName,   kZz,    kPbsb,
+                                          kDx,       kNn,     kWpbsb, kWdx,
+                                          kInterval, kMaster, kFields};
+  static constexpr Col split_cols[] = {
+      kKey, kName, kZz, kPbsb, kDx, kWpbsb, kWdx, kInterval, kMaster, kFields};
+  const Col* cols = legacy
+                        ? legacy_cols
+                        : (split ? (has_nn ? split_cols_nn : split_cols)
+                                 : (has_nn ? compact_cols_nn : compact_cols));
+  const size_t col_count =
+      legacy
+          ? (sizeof(legacy_cols) / sizeof(legacy_cols[0]))
+          : (split ? (has_nn ? sizeof(split_cols_nn) / sizeof(split_cols_nn[0])
+                             : sizeof(split_cols) / sizeof(split_cols[0]))
+                   : (has_nn
+                          ? sizeof(compact_cols_nn) / sizeof(compact_cols_nn[0])
+                          : sizeof(compact_cols) / sizeof(compact_cols[0])));
+
+  uint8_t pbsb_buf[2] = {};
+  size_t pbsb_len = 0;
+  uint8_t dx_buf[4] = {};
+  size_t dx_len = 0;
+  uint8_t wpbsb_buf[2] = {};
+  size_t wpbsb_len = 0;
+  uint8_t wdx_buf[4] = {};
+  size_t wdx_len = 0;
+  bool have_split_id = false;
+  bool have_split_wid = false;
 
   int index = 0;
   while (true) {
@@ -922,36 +1101,87 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader) {
         token == ebus::detail::JsonReader::Token::error)
       break;
 
-    switch (index) {
-      case 0:
+    const int col = (static_cast<size_t>(index) < col_count)
+                        ? static_cast<int>(cols[index])
+                        : -1;
+
+    switch (col) {
+      case kKey:
         command.key_id_ = StringPool::instance().intern(reader.value());
         break;
-      case 1:
+      case kName:
         command.name_id_ = StringPool::instance().intern(reader.value());
         break;
-      case 2: {
+      case kRead: {
         uint8_t hex_buf[64];
         size_t hex_len =
             ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
-        command.read_cmd_.assign(ebus::ByteView(hex_buf, hex_len));
+        command.setLegacyReadCmd(ebus::ByteView(hex_buf, hex_len));
         break;
       }  // NOLINT(bugprone-branch-ctl-initializer)
-      case 3: {
+      case kWrite: {
         uint8_t hex_buf[64];
         size_t hex_len =
             ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
-        PollSequence write_cmd;
-        write_cmd.assign(ebus::ByteView(hex_buf, hex_len));
-        command.setWriteCmd(std::move(write_cmd), command_manager);
+        command.setLegacyWriteCmd(ebus::ByteView(hex_buf, hex_len));
         break;
       }  // NOLINT(bugprone-branch-ctl-initializer)
-      case 4:
+      case kZz: {
+        uint8_t hex_buf[8];
+        if (ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf)) == 1) {
+          command.zz_ = hex_buf[0];
+        }
+        break;
+      }
+      case kId: {
+        uint8_t hex_buf[8];
+        size_t hex_len =
+            ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
+        command.setIdBytes(ebus::ByteView(hex_buf, hex_len));
+        break;
+      }
+      case kNn: {
+        uint8_t hex_buf[8];
+        if (ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf)) == 1) {
+          command.has_nn_ovr_ = true;
+          command.nn_ovr_ = hex_buf[0];
+        }
+        break;
+      }
+      case kWid: {
+        uint8_t hex_buf[8];
+        size_t hex_len =
+            ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
+        command.setWidBytes(ebus::ByteView(hex_buf, hex_len));
+        break;
+      }
+      case kPbsb: {
+        pbsb_len = ebus::toBytes(reader.value(), pbsb_buf, sizeof(pbsb_buf));
+        have_split_id = true;
+        break;
+      }
+      case kDx: {
+        dx_len = ebus::toBytes(reader.value(), dx_buf, sizeof(dx_buf));
+        have_split_id = true;
+        break;
+      }
+      case kWpbsb: {
+        wpbsb_len = ebus::toBytes(reader.value(), wpbsb_buf, sizeof(wpbsb_buf));
+        have_split_wid = true;
+        break;
+      }
+      case kWdx: {
+        wdx_len = ebus::toBytes(reader.value(), wdx_buf, sizeof(wdx_buf));
+        have_split_wid = true;
+        break;
+      }
+      case kInterval:
         command.interval_ = reader.asNum<uint16_t>();
         break;
-      case 5:
+      case kMaster:
         command.master_ = reader.asBool();
         break;
-      case 6: {
+      case kFields: {
         if (token == ebus::detail::JsonReader::Token::array_start) {
           while (true) {
             auto ft = reader.next();
@@ -1041,18 +1271,36 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader) {
           }
         }
       } break;
-      case 7:
+      case -1:
         // Trailing write_encoding column: schema's last column, after fields.
-        command.write_encoding_ =
-            token == ebus::detail::JsonReader::Token::string
-                ? parseWriteEncoding(reader.value())
-                : command_types::Encoding::invalid;
+        if (index == static_cast<int>(col_count)) {
+          command.write_encoding_ =
+              token == ebus::detail::JsonReader::Token::string
+                  ? parseWriteEncoding(reader.value())
+                  : command_types::Encoding::invalid;
+        } else {
+          reader.skipComposite(token);
+        }
+        break;
         break;
       default:
         reader.skipComposite(token);
         break;
     }
     index++;
+  }
+
+  if (have_split_id) {
+    uint8_t id_bytes[6] = {};
+    std::memcpy(id_bytes, pbsb_buf, pbsb_len);
+    std::memcpy(id_bytes + pbsb_len, dx_buf, dx_len);
+    command.setIdBytes(ebus::ByteView(id_bytes, pbsb_len + dx_len));
+  }
+  if (have_split_wid) {
+    uint8_t wid_bytes[6] = {};
+    std::memcpy(wid_bytes, wpbsb_buf, wpbsb_len);
+    std::memcpy(wid_bytes + wpbsb_len, wdx_buf, wdx_len);
+    command.setWidBytes(ebus::ByteView(wid_bytes, wpbsb_len + wdx_len));
   }
 
   command.session_id_ = 0;
@@ -1074,7 +1322,10 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
   }
 
   struct {
-    bool key = false, name = false, read_cmd = false, fields = false;
+    bool key = false, name = false, read = false, zz = false, id = false,
+         wid = false, fields = false;
+    bool pbsb_seen = false, pbsb_has_bytes = false, dx_has_bytes = false;
+    bool wpbsb_seen = false, wpbsb_has_bytes = false, wdx_has_bytes = false;
   } met;
 
   const char* error = nullptr;
@@ -1095,16 +1346,60 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
                  "Invalid type for field: name");
         error = command_eval_error_buf;
       }
-    } else if (key == "read_cmd" || key == "write_cmd") {
-      met.read_cmd = true;
+    } else if (key == "read_cmd" || key == "write_cmd" || key == "zz" ||
+               key == "pbsb" || key == "dx" || key == "wpbsb" || key == "wdx" ||
+               key == "nn") {
+      if (key == "read_cmd" || key == "pbsb") met.read = true;
+      if (key == "zz") met.zz = true;
+      if (key == "pbsb" || key == "dx") met.id = true;
+      if (key == "wpbsb" || key == "wdx") met.wid = true;
+      if ((key == "read_cmd" || key == "write_cmd") && used_legacy)
+        *used_legacy = true;
       if (token == ebus::detail::JsonReader::Token::string) {
         std::string_view hex = r.value();
-        if (hex.length() % 2 != 0) {
+        // Character counts: zz/nn = 1 byte; pbsb/wpbsb = 2 bytes (or
+        // empty); dx/wdx = 0..4 bytes; read_cmd/write_cmd = 4..8 wire
+        // bytes (ZZ PB SB NN + <=4 D). The split halves may be empty
+        // (write-only pbsb, read-side dx tail, read-only write side).
+        size_t min_chars = 0, max_chars = 0;
+        bool allow_empty = false;
+        if (key == "zz" || key == "nn") {
+          min_chars = max_chars = 2;
+        } else if (key == "pbsb" || key == "wpbsb") {
+          min_chars = 4;
+          max_chars = 4;
+          allow_empty = true;
+        } else if (key == "dx" || key == "wdx") {
+          min_chars = 0;
+          max_chars = 8;
+          allow_empty = true;
+        } else if (key == "write_cmd") {
+          min_chars = 8;
+          max_chars = 16;
+          allow_empty = true;
+        } else {
+          min_chars = 8;
+          max_chars = 16;
+        }
+        if (key == "pbsb") {
+          met.pbsb_seen = true;
+          met.pbsb_has_bytes = !hex.empty();
+        } else if (key == "dx") {
+          met.dx_has_bytes = !hex.empty();
+        } else if (key == "wpbsb") {
+          met.wpbsb_seen = true;
+          met.wpbsb_has_bytes = !hex.empty();
+        } else if (key == "wdx") {
+          met.wdx_has_bytes = !hex.empty();
+        }
+        bool empty_ok = hex.empty() && allow_empty;
+        if (!empty_ok && (hex.length() < min_chars ||
+                          hex.length() > max_chars || hex.length() % 2 != 0)) {
           snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                    "Invalid hex string length: %.*s",
                    static_cast<int>(key.length()), key.data());
           error = command_eval_error_buf;
-        } else if (std::any_of(hex.begin(), hex.end(), [](char c) {
+        } else if (!empty_ok && std::any_of(hex.begin(), hex.end(), [](char c) {
                      return !isxdigit((unsigned char)c);
                    })) {
           snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
@@ -1117,6 +1412,48 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
                  "Invalid type for field: %.*s", static_cast<int>(key.length()),
                  key.data());
         error = command_eval_error_buf;
+      }
+    } else if (key == "id" || key == "wid") {
+      // Retired compact keys. The strict form rejects them; only the
+      // persistence loader opts in (allow_legacy) to migrate stored files.
+      if (!allow_legacy) {
+        snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                 "Unsupported key '%.*s': use pbsb/dx (read side) and "
+                 "wpbsb/wdx (write side)",
+                 static_cast<int>(key.length()), key.data());
+        error = command_eval_error_buf;
+      } else {
+        if (key == "read_cmd" || key == "id") met.read = true;
+        if (key == "id") met.id = true;
+        if (key == "wid") met.wid = true;
+        if (used_legacy) *used_legacy = true;
+        if (token == ebus::detail::JsonReader::Token::string) {
+          std::string_view hex = r.value();
+          // Retired keys: id/wid = 2..6 bytes (or empty, one side absent).
+          size_t min_chars = 4, max_chars = 12;
+          bool empty_ok = hex.empty();
+          if (!empty_ok &&
+              (hex.length() < min_chars || hex.length() > max_chars ||
+               hex.length() % 2 != 0)) {
+            snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                     "Invalid hex string length: %.*s",
+                     static_cast<int>(key.length()), key.data());
+            error = command_eval_error_buf;
+          } else if (!empty_ok &&
+                     std::any_of(hex.begin(), hex.end(), [](char c) {
+                       return !isxdigit((unsigned char)c);
+                     })) {
+            snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                     "Invalid hex character in: %.*s",
+                     static_cast<int>(key.length()), key.data());
+            error = command_eval_error_buf;
+          }
+        } else {
+          snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                   "Invalid type for field: %.*s",
+                   static_cast<int>(key.length()), key.data());
+          error = command_eval_error_buf;
+        }
       }
     } else if (key == "write_encoding") {
       if (token != ebus::detail::JsonReader::Token::string ||
@@ -1258,6 +1595,13 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
     return true;
   });
 
+  if (!error) {
+    if (met.dx_has_bytes && (!met.pbsb_seen || !met.pbsb_has_bytes)) {
+      error = "dx requires a non-empty pbsb";
+    } else if (met.wdx_has_bytes && (!met.wpbsb_seen || !met.wpbsb_has_bytes)) {
+      error = "wdx requires a non-empty wpbsb";
+    }
+  }
   if (error) return error;
   if (!met.key) {
     snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
@@ -1269,9 +1613,14 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
              "Missing required field: name");
     return command_eval_error_buf;
   }
-  if (!met.read_cmd) {
+  if (!met.read) {
     snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
-             "Missing required field: read_cmd");
+             "Missing required field: pbsb or read_cmd");
+    return command_eval_error_buf;
+  }
+  if ((met.id || met.wid) && !met.zz) {
+    snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+             "Missing required field: zz");
     return command_eval_error_buf;
   }
   if (!met.fields) {

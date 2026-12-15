@@ -129,6 +129,13 @@ Representative mappings from ebusd's base `_templates.tsp` and Vaillant
 > `ULG`, `EXP` do not. `ebus-typespec/lib/types.tsp` agrees
 > (`@Internal.reverse` on the `UIR`/`ULR`/`EXR` scalars).
 
+> Endianness verified against the vendored ebusd 26.1 sources
+> ([`doc/private/ebusd`](../private/ebusd), `src/lib/ebus/datatype.cpp`):
+> `UIR`, `SIR`, `ULR`, `EXR` carry the `REV` flag — "reverted binary
+> representation (most significant byte first)" — while `UIN`, `SIN`,
+> `ULG`, `EXP` do not. `ebus-typespec/lib/types.tsp` agrees
+> (`@Internal.reverse` on the `UIR`/`ULR`/`EXR` scalars).
+
 #### No direct native DataType equivalent
 
 | ebusd TypeSpec | Description | Action |

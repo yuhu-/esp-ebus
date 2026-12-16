@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <ebus/priority.hpp>
 #include <vector>
 
 #include "app/ebus_accessor.hpp"
-#include "ebus/priority.hpp"
 
 inline bool configureHostEbusController() {
   auto& controller = getEbusController();

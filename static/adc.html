@@ -34,6 +34,7 @@
             font-size: 13px;
             color: #333;
         }
+
         .adc-controls {
             flex-direction: column;
             align-items: flex-start;
@@ -89,7 +90,6 @@
                 gap: 8px;
             }
         }
-
     </style>
 </head>
 
@@ -115,14 +115,16 @@
                 </div>
                 <div class="adc-setting-row">
                     <label for="sampleCount">Sample count</label>
-                    <input id="sampleCount" type="number" value="30000" min="1" style="width:90px" title="Per-channel samples">
+                    <input id="sampleCount" type="number" value="30000" min="1" style="width:90px"
+                        title="Per-channel samples">
                 </div>
             </div>
             <div class="adc-channels">
                 <div>Channels</div>
                 <div class="adc-channel-grid">
                     <label><input type="checkbox" class="channelSelect" value="0" checked>0 - PWM threshold</label>
-                    <label><input type="checkbox" class="channelSelect" value="1" checked>1 - eBus voltage (1:7.47)</label>
+                    <label><input type="checkbox" class="channelSelect" value="1" checked>1 - eBus voltage
+                        (1:7.47)</label>
                     <label><input type="checkbox" class="channelSelect" value="2">2</label>
                     <label><input type="checkbox" class="channelSelect" value="3" checked>3 - eBus TTL value</label>
                     <label><input type="checkbox" class="channelSelect" value="4">4</label>

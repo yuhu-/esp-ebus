@@ -3,11 +3,12 @@
 
 #include "app/telegram.hpp"
 
+#include <ebus/detail/telegram_request.hpp>
+#include <ebus/detail/telegram_transaction.hpp>
+#include <ebus/priority.hpp>
+#include <ebus/types.hpp>
+
 #include "app/ebus_accessor.hpp"
-#include "ebus/detail/telegram_request.hpp"
-#include "ebus/detail/telegram_transaction.hpp"
-#include "ebus/priority.hpp"
-#include "ebus/types.hpp"
 
 namespace Telegram {
 

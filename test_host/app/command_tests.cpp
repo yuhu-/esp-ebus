@@ -953,7 +953,6 @@ TEST_CASE("Tabular write types reject boolean and unknown values",
   }
 }
 
-
 TEST_CASE("Command buildReadCmd copies the stored read telegram", "[Command]") {
   std::string json =
       R"({"key":"01","name":"T","read_cmd":"fe070009","interval":0,)"

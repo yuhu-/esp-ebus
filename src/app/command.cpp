@@ -222,12 +222,12 @@ ebus::ByteView Command::getNn() const {
   return has_nn_ovr_ ? ebus::ByteView(&nn_ovr_, 1) : ebus::ByteView();
 }
 
+bool Command::hasWriteCmd() const { return wid_len_ != 0; }
+
 bool Command::canWriteWithoutValue() const {
   return fields_.empty() && hasWriteCmd() &&
          write_encoding_ == command_types::Encoding::simple;
 }
-
-bool Command::hasWriteCmd() const { return wid_len_ != 0; }
 
 size_t Command::buildReadCmd(uint8_t* out, size_t cap) const {
   if (id_len_ < 2) return 0;

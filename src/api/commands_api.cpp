@@ -47,11 +47,6 @@ std::string_view evaluateCommands(ebus::detail::JsonReader& reader) {
         row_reader.reset();
         if (row_reader.next() == ebus::detail::JsonReader::Token::array_start) {
           while (row_reader.next() == ebus::detail::JsonReader::Token::string) {
-            if (row_reader.value() == "write_type") {
-              eval_error =
-                  "Unsupported column 'write_type': use write_encoding";
-              break;
-            }
             if (row_reader.value() == "id") {
               eval_error =
                   "Unsupported column 'id': use pbsb/dx (read side) and "
@@ -62,6 +57,11 @@ std::string_view evaluateCommands(ebus::detail::JsonReader& reader) {
               eval_error =
                   "Unsupported column 'wid': use pbsb/dx (read side) and "
                   "wpbsb/wdx (write side)";
+              break;
+            }
+            if (row_reader.value() == "write_type") {
+              eval_error =
+                  "Unsupported column 'write_type': use write_encoding";
               break;
             }
           }

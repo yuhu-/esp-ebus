@@ -493,8 +493,7 @@ void WifiNetworkManager::configureStaticIpIfEnabled() {
   const bool valid =
       esp_netif_str_to_ip4(getConfiguredIpAddress().c_str(), &ip_address_) ==
           ESP_OK &&
-      esp_netif_str_to_ip4(getConfiguredNetmask().c_str(), &netmask_) ==
-          ESP_OK;
+      esp_netif_str_to_ip4(getConfiguredNetmask().c_str(), &netmask_) == ESP_OK;
   if (valid) {
     if (!gateway_value.empty() &&
         esp_netif_str_to_ip4(gateway_value.c_str(), &gateway_) != ESP_OK) {

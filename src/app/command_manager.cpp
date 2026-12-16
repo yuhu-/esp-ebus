@@ -911,10 +911,10 @@ void CommandManager::deserializeCommands(FILE* file) {
               legacy_tabular = true;
             } else if (row_reader.value() == "nn") {
               has_nn_col = true;
-            } else if (row_reader.value() == "write_type") {
-              saw_legacy = true;
             } else if (row_reader.value() == "pbsb") {
               has_split_cols = true;
+            } else if (row_reader.value() == "write_type") {
+              saw_legacy = true;
             }
           }
         }

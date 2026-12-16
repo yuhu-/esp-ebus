@@ -80,6 +80,10 @@ class Command {
   // Explicit read-NN override (legacy read_cmd where NN != len(id)-2).
   bool hasNnOverride() const;
   ebus::ByteView getNn() const;
+
+  bool hasWriteCmd() const;
+  bool canWriteWithoutValue() const;
+
   // Builds the read master telegram ZZ id[0] id[1] NN id[2..] into out;
   // returns the length, or 0 when there is no id or cap is too small.
   size_t buildReadCmd(uint8_t* out, size_t cap) const;
@@ -88,9 +92,6 @@ class Command {
   // derived; the legacy write_cmd NN byte is discarded at parse time).
   // Simple write_encoding only; empty when the command is not writable.
   ebus::Sequence buildWriteCmd(ebus::ByteView value) const;
-
-  bool hasWriteCmd() const;
-  bool canWriteWithoutValue() const;
 
   // Builds the full write frame for the command's write_encoding: buildWriteCmd
   // for simple, the weishaupt 5023 encoding for weishaupt. Empty for

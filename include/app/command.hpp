@@ -35,6 +35,9 @@ struct FieldRef {
   // in bit-index order (bit i = i-th segment). One wire byte expands to
   // one JSON key / MQTT topic / HA entity per bit at payload time.
   uint8_t bits_str_id = 0;
+  // Fixed wire bytes (`const`, StringPool id of hex, 0 = absent).
+  uint8_t const_str_id = 0;
+  bool const_present = false;
   // Raw presentation: skip sentinel-to-null mapping in decode, return the
   // raw numeric value instead. Opt-in per field (default false).
   bool raw = false;
@@ -68,7 +71,7 @@ class Command {
   uint8_t getKeyId() const;
   std::string_view getName() const;
 
-  // Compact telegram identity (ebusd model): zz + id (read) + wid (write).
+  // Compact telegram identity: zz + id (read) + wid (write).
   // Wire telegrams are built on demand; NN is derived from the id length
   // unless an explicit override (nn_ovr) was parsed.
   ebus::ByteView getZz() const;
@@ -81,17 +84,17 @@ class Command {
   // returns the length, or 0 when there is no id or cap is too small.
   size_t buildReadCmd(uint8_t* out, size_t cap) const;
   // Builds the complete write master telegram ZZ wid[0] wid[1] NN
-  // wid[2..] + value. NN = legacy write_cmd NN when one was parsed,
-  // otherwise len(wid)-2 + value.size(). Simple encoding only; empty
-  // when the command is not writable.
+  // wid[2..] + value with NN = len(wid)-2 + value.size() (always
+  // derived; the legacy write_cmd NN byte is discarded at parse time).
+  // Simple write_encoding only; empty when the command is not writable.
   ebus::Sequence buildWriteCmd(ebus::ByteView value) const;
 
   bool hasWriteCmd() const;
   bool canWriteWithoutValue() const;
 
-  // Builds the full write frame for the command's write_encoding:
-  // buildWriteCmd for simple, the weishaupt 5023 encoding for weishaupt.
-  // Empty for read-only commands, empty values and rejected encodings.
+  // Builds the full write frame for the command's write_encoding: buildWriteCmd
+  // for simple, the weishaupt 5023 encoding for weishaupt. Empty for
+  // read-only commands, unsupported empty values and rejected encodings.
   ebus::Sequence buildWriteSequence(const class CommandManager& manager,
                                     ebus::ByteView value) const;
 
@@ -128,6 +131,10 @@ class Command {
 
   // Raw presentation flag for field i (out of range reads false).
   bool isFieldRaw(size_t i) const;
+
+  // Fixed-value (`const`) flag for field i: writes pad the stored wire
+  // bytes instead of taking client input (out of range reads false).
+  bool isFieldConst(size_t i) const;
 
   // Bit-map accessors (field i carries a `bits` name→index map).
   bool hasFieldBits(size_t i) const;
@@ -195,9 +202,12 @@ class Command {
   // wpbsb/wdx halves concatenate to the same 2..6 byte id/wid layout
   // (PB SB DD...); legacy read_cmd/write_cmd carry the full wire
   // hex (ZZ PB SB NN D...): read keeps NN only when it differs from
-  // len(id)-2 (explicit override), write keeps its NN as a candidate -
-  // the value length is unknowable at parse time, so buildWriteCmd
-  // decides between the stored and the derived NN.
+  // len(id)-2 (explicit override); write discards its NN byte - the
+  // value length is unknowable at parse time, so buildWriteCmd always
+  // derives NN from the wid length plus the encoded value length.
+  // Decode field i's fixed `const` bytes into a caller-owned buffer.
+  size_t fieldConstBytes(size_t i, uint8_t (&out)[16]) const;
+
   void setIdBytes(ebus::ByteView bytes);
   void setWidBytes(ebus::ByteView bytes);
   void setLegacyReadCmd(ebus::ByteView bytes);

@@ -25,10 +25,26 @@ command_types::Encoding parseWriteEncoding(std::string_view name) {
   return command_types::Encoding::invalid;
 }
 
-// Wire filler fields (ebusd `ign` / `ign_N`) are not client input:
-// multi-field writes auto-pad them with 0 so byte positions stay right.
+// Wire filler fields are not client input: multi-field writes auto-pad
+// them with 0 so byte positions stay right. Bare fillers are `ign` /
+// `ign_N`; composite expansion prefixes the parent name, so `value_ign`
+// and `value_ign_1` (from `@maxLength(1) ign: IGN;` inside a plain model)
+// must be recognized too.
 bool isIgnFieldName(std::string_view name) {
-  return name == "ign" || name.rfind("ign_", 0) == 0;
+  if (name == "ign" || name.rfind("ign_", 0) == 0) return true;
+  std::string_view base = name;
+  const size_t last = base.rfind('_');
+  if (last != std::string_view::npos && last + 1 < base.size()) {
+    bool trailing_number = true;
+    for (size_t i = last + 1; i < base.size(); ++i) {
+      if (base[i] < '0' || base[i] > '9') {
+        trailing_number = false;
+        break;
+      }
+    }
+    if (trailing_number) base = base.substr(0, last);
+  }
+  return base.size() >= 4 && base.compare(base.size() - 4, 4, "_ign") == 0;
 }
 
 // Parses a `bits` map object (reader positioned at object_start). On
@@ -398,6 +414,21 @@ bool Command::isFieldRaw(size_t i) const {
   return fields_[i].raw;
 }
 
+bool Command::isFieldConst(size_t i) const {
+  return i < fields_.size() && fields_[i].const_present;
+}
+
+size_t Command::fieldConstBytes(size_t i, uint8_t (&out)[16]) const {
+  if (i >= fields_.size() || fields_[i].const_str_id == 0) return 0;
+  const std::string_view hex =
+      StringPool::instance().lookup(fields_[i].const_str_id);
+  if (hex.empty() || hex.size() > sizeof(out) * 2 || hex.size() % 2 != 0) {
+    return 0;
+  }
+  const size_t len = ebus::toBytes(hex, out, sizeof(out));
+  return len == hex.size() / 2 ? len : 0;
+}
+
 bool Command::hasFieldBits(size_t i) const {
   return i < fields_.size() && fields_[i].bits_str_id != 0;
 }
@@ -617,6 +648,9 @@ ebus::Sequence Command::getVectorFromValue(std::string_view value_json,
   // the object form, otherwise the wire payload would be truncated.
   if (fields_.size() != 1) return {};
 
+  // Const fields are fixed wire bytes, never client input.
+  if (isFieldConst(field_idx)) return {};
+
   return encodeFieldRaw(value_json, field_idx);
 }
 
@@ -706,7 +740,16 @@ ebus::Sequence Command::getVectorFromObject(
       }
     }
     ebus::Sequence field_bytes;
-    if (have) {
+    if (fname != nullptr && isFieldConst(i)) {
+      // Const field: fixed wire bytes, never client input. A provided
+      // value rejects the payload instead of silently overriding them.
+      if (have) return {};
+      uint8_t const_bytes[16];
+      const size_t const_len = fieldConstBytes(i, const_bytes);
+      if (const_len == 0) return {};
+      for (size_t k = 0; k < const_len; ++k)
+        field_bytes.push_back(const_bytes[k], false);
+    } else if (have) {
       field_bytes = encodeFieldRaw(raw, i);
     } else if (fname != nullptr && isIgnFieldName(fname)) {
       // Filler: pad with zero bytes of the field's datatype width (wire
@@ -791,6 +834,14 @@ ebus::Sequence Command::getVectorFromString(std::string_view value,
     size_t hex_len = ebus::toBytes(value, hex_buf, sizeof(hex_buf));
     if (hex_len != need) return {};
     dv = ebus::byteToChar(ebus::ByteView(hex_buf, hex_len));
+  } else if (dt_name.find("DATE") == 0 || dt_name.find("TIME_") == 0 ||
+             dt_name == "PIN2") {
+    // Semantic text ("17.03.2021", "14:37:09", "0077", and the combined
+    // "dd.MM.yyyy HH:mm" datetime): the length is the rendered format,
+    // not the wire size, so the CHAR exact-length gate must not apply.
+    // encode() parses the format and rejects malformed input with an
+    // empty sequence.
+    dv = std::string(value);
   } else {
     // Exact bytes demanded for CHAR as well: short strings cannot carry
     // explicit NUL padding through a text input, so anything short is a
@@ -825,7 +876,6 @@ size_t Command::writeLogMessage(char* buf, size_t len) const {
 
   uint8_t read_buf[ebus::detail::SequenceLimits::poll_capacity];
   const size_t read_len = buildReadCmd(read_buf, sizeof(read_buf));
-
   append_str(" '");
   append_hex(ebus::ByteView(read_buf, read_len));
   append_str("' [");
@@ -968,33 +1018,37 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
           if (field_token != ebus::detail::JsonReader::Token::object_start)
             break;
           command_types::FieldRef field;
-          r.forEachField(
-              [&](std::string_view fkey, ebus::detail::JsonReader& fr) -> bool {
-                const auto tok = fr.next();
-                if (fkey == "name")
-                  field.name_id = StringPool::instance().intern(fr.value());
-                else if (fkey == "profile") {
-                  const DataProfile* p = findDataProfile(fr.value());
-                  field.profile_idx = p ? getProfileIndex(p) : 0;
-                } else if (fkey == "position")
-                  // Byte offset in the payload (1..NN); no nibble mask —
-                  // position 16 is legal (NN=16) and 0 means "unset" (defaults
-                  // to 1).
-                  field.position = static_cast<uint8_t>(fr.asNum<size_t>());
-                else if (fkey == "ha_profile") {
-                  const HAProfile* p = findHAProfile(fr.value());
-                  field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
-                } else if (fkey == "bits") {
-                  if (tok == ebus::detail::JsonReader::Token::object_start)
-                    parseBitsMap(fr, field.bits_str_id);
-                } else if (fkey == "raw")
-                  field.raw = fr.asBool();
-                else if (fkey == "min")
-                  pending_min[command.fields_.size()] = fr.asNum<float>();
-                else if (fkey == "max")
-                  pending_max[command.fields_.size()] = fr.asNum<float>();
-                return true;
-              });
+          r.forEachField([&](std::string_view fkey,
+                             ebus::detail::JsonReader& fr) -> bool {
+            const auto tok = fr.next();
+            if (fkey == "name")
+              field.name_id = StringPool::instance().intern(fr.value());
+            else if (fkey == "profile") {
+              const DataProfile* p = findDataProfile(fr.value());
+              field.profile_idx = p ? getProfileIndex(p) : 0;
+            } else if (fkey == "position")
+              // Byte offset in the payload (1..NN); no nibble mask —
+              // position 16 is legal (NN=16) and 0 means "unset" (defaults
+              // to 1).
+              field.position = static_cast<uint8_t>(fr.asNum<size_t>());
+            else if (fkey == "ha_profile") {
+              const HAProfile* p = findHAProfile(fr.value());
+              field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
+            } else if (fkey == "bits") {
+              if (tok == ebus::detail::JsonReader::Token::object_start)
+                parseBitsMap(fr, field.bits_str_id);
+            } else if (fkey == "const") {
+              field.const_present = true;
+              if (tok == ebus::detail::JsonReader::Token::string)
+                field.const_str_id = StringPool::instance().intern(fr.value());
+            } else if (fkey == "raw")
+              field.raw = fr.asBool();
+            else if (fkey == "min")
+              pending_min[command.fields_.size()] = fr.asNum<float>();
+            else if (fkey == "max")
+              pending_max[command.fields_.size()] = fr.asNum<float>();
+            return true;
+          });
           command.fields_.push_back(field);
         }
       }
@@ -1042,33 +1096,32 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
   // rows carry zz/pbsb/dx/[nn]/wpbsb/wdx. The split halves are buffered and
   // concatenated after the loop (column order is header-defined).
   enum Col {
-    kKey,
-    kName,
-    kRead,
-    kWrite,
-    kZz,
-    kId,
-    kNn,
-    kWid,
-    kPbsb,
-    kDx,
-    kWpbsb,
-    kWdx,
-    kInterval,
-    kMaster,
-    kFields
+    key,
+    name,
+    read,
+    write,
+    zz,
+    id,
+    nn,
+    wid,
+    pbsb,
+    dx,
+    wpbsb,
+    wdx,
+    col_interval,
+    master,
+    fields
   };
-  static constexpr Col legacy_cols[] = {kKey,      kName,   kRead,  kWrite,
-                                        kInterval, kMaster, kFields};
+  static constexpr Col legacy_cols[] = {key,          name,   read,  write,
+                                        col_interval, master, fields};
   static constexpr Col compact_cols_nn[] = {
-      kKey, kName, kZz, kId, kNn, kWid, kInterval, kMaster, kFields};
-  static constexpr Col compact_cols[] = {kKey, kName,     kZz,     kId,
-                                         kWid, kInterval, kMaster, kFields};
-  static constexpr Col split_cols_nn[] = {kKey,      kName,   kZz,    kPbsb,
-                                          kDx,       kNn,     kWpbsb, kWdx,
-                                          kInterval, kMaster, kFields};
+      key, name, zz, id, nn, wid, col_interval, master, fields};
+  static constexpr Col compact_cols[] = {key, name,         zz,     id,
+                                         wid, col_interval, master, fields};
+  static constexpr Col split_cols_nn[] = {
+      key, name, zz, pbsb, dx, nn, wpbsb, wdx, col_interval, master, fields};
   static constexpr Col split_cols[] = {
-      kKey, kName, kZz, kPbsb, kDx, kWpbsb, kWdx, kInterval, kMaster, kFields};
+      key, name, zz, pbsb, dx, wpbsb, wdx, col_interval, master, fields};
   const Col* cols = legacy
                         ? legacy_cols
                         : (split ? (has_nn ? split_cols_nn : split_cols)
@@ -1106,41 +1159,41 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
                         : -1;
 
     switch (col) {
-      case kKey:
+      case key:
         command.key_id_ = StringPool::instance().intern(reader.value());
         break;
-      case kName:
+      case name:
         command.name_id_ = StringPool::instance().intern(reader.value());
         break;
-      case kRead: {
+      case read: {
         uint8_t hex_buf[64];
         size_t hex_len =
             ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
         command.setLegacyReadCmd(ebus::ByteView(hex_buf, hex_len));
         break;
       }  // NOLINT(bugprone-branch-ctl-initializer)
-      case kWrite: {
+      case write: {
         uint8_t hex_buf[64];
         size_t hex_len =
             ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
         command.setLegacyWriteCmd(ebus::ByteView(hex_buf, hex_len));
         break;
       }  // NOLINT(bugprone-branch-ctl-initializer)
-      case kZz: {
+      case zz: {
         uint8_t hex_buf[8];
         if (ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf)) == 1) {
           command.zz_ = hex_buf[0];
         }
         break;
       }
-      case kId: {
+      case id: {
         uint8_t hex_buf[8];
         size_t hex_len =
             ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
         command.setIdBytes(ebus::ByteView(hex_buf, hex_len));
         break;
       }
-      case kNn: {
+      case nn: {
         uint8_t hex_buf[8];
         if (ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf)) == 1) {
           command.has_nn_ovr_ = true;
@@ -1148,40 +1201,40 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
         }
         break;
       }
-      case kWid: {
+      case wid: {
         uint8_t hex_buf[8];
         size_t hex_len =
             ebus::toBytes(reader.value(), hex_buf, sizeof(hex_buf));
         command.setWidBytes(ebus::ByteView(hex_buf, hex_len));
         break;
       }
-      case kPbsb: {
+      case pbsb: {
         pbsb_len = ebus::toBytes(reader.value(), pbsb_buf, sizeof(pbsb_buf));
         have_split_id = true;
         break;
       }
-      case kDx: {
+      case dx: {
         dx_len = ebus::toBytes(reader.value(), dx_buf, sizeof(dx_buf));
         have_split_id = true;
         break;
       }
-      case kWpbsb: {
+      case wpbsb: {
         wpbsb_len = ebus::toBytes(reader.value(), wpbsb_buf, sizeof(wpbsb_buf));
         have_split_wid = true;
         break;
       }
-      case kWdx: {
+      case wdx: {
         wdx_len = ebus::toBytes(reader.value(), wdx_buf, sizeof(wdx_buf));
         have_split_wid = true;
         break;
       }
-      case kInterval:
+      case col_interval:
         command.interval_ = reader.asNum<uint16_t>();
         break;
-      case kMaster:
+      case master:
         command.master_ = reader.asBool();
         break;
-      case kFields: {
+      case fields: {
         if (token == ebus::detail::JsonReader::Token::array_start) {
           while (true) {
             auto ft = reader.next();
@@ -1281,7 +1334,6 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
         } else {
           reader.skipComposite(token);
         }
-        break;
         break;
       default:
         reader.skipComposite(token);
@@ -1565,6 +1617,23 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
               if (ftoken != ebus::detail::JsonReader::Token::boolean) {
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Invalid type for field: raw");
+                error = command_eval_error_buf;
+              }
+            } else if (fkey == "const") {
+              // Fixed wire bytes as hex (max 16 data bytes).
+              bool const_ok = ftoken == ebus::detail::JsonReader::Token::string;
+              if (const_ok) {
+                auto chex = fr.value();
+                const_ok = !chex.empty() && chex.size() <= 32 &&
+                           chex.size() % 2 == 0 &&
+                           !std::any_of(chex.begin(), chex.end(), [](char c) {
+                             return !isxdigit((unsigned char)c);
+                           });
+              }
+              if (!const_ok) {
+                snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                         "Invalid const for field: %.*s",
+                         static_cast<int>(field_name_len), field_name_buf);
                 error = command_eval_error_buf;
               }
             }

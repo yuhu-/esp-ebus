@@ -64,6 +64,7 @@ void formatPrettyName(std::string_view sv, char* out, size_t max_len) {
   }
   out[out_idx] = '\0';
 }
+
 }  // namespace
 
 void MqttHA::setUniqueId(const std::string& id) {
@@ -473,8 +474,14 @@ void MqttHA::publishComponent(const Command* command, size_t field_idx,
                      (int)value_expr.size(), value_expr.data());
             writer.writeField("value_template", value_template_buf);
             writer.writeField("command_template", "{{value}}");
-            writer.writeFieldFloat("min", getFieldMin(command, field_idx));
-            writer.writeFieldFloat("max", getFieldMax(command, field_idx));
+            // Profiles with unpopped TypeSpec metadata carry max = 0 -
+            // omit min/max so HA applies its own sane defaults instead
+            // of clamping the slider to a zero-width range.
+            const float max_limit = getFieldMax(command, field_idx);
+            if (max_limit > 0.0f) {
+              writer.writeFieldFloat("min", getFieldMin(command, field_idx));
+              writer.writeFieldFloat("max", max_limit);
+            }
             writer.writeFieldFloat("step", profile ? profile->step : 1);
             writer.writeField("mode",
                               profile && profile->mode && profile->mode[0]

@@ -264,7 +264,7 @@ int64_t CommandManager::saveCommands() const {
 
     // Header row for tabular format. The optional nn column is only
     // present when at least one command carries an explicit read-NN
-    // override (derived NN is never serialized); write_type is always
+    // override (derived NN is never serialized); write_encoding is always
     // the trailing column. pbsb/dx and wpbsb/wdx are the split address
     // halves (read id = pbsb + dx, write id = wpbsb + wdx).
     const bool any_nn =

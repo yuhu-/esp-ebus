@@ -36,6 +36,8 @@ It turns the adapter into a **network-connected eBUS interface** with TCP, MQTT,
 
 Details: wiki [5. Bridge mode](https://github.com/danielkucera/esp-ebus/wiki/5.-Bridge-mode) and
 [6. INTERNAL firmware](https://github.com/danielkucera/esp-ebus/wiki/6.-INTERNAL-firmware-current).
+For current HTTP/MQTT endpoint details, use the checked-in
+[`doc/api.md`](doc/api.md) contract.
 
 ---
 
@@ -87,7 +89,9 @@ pio run -e esp32-c3-internal-ota --target upload
 
 The additional `esp32-c3-internal-simulation` environment enables virtual bus
 simulation. For command and HTTP API examples, see
-[`doc/commands.md`](doc/commands.md).
+[`doc/commands.md`](doc/commands.md); the normative API contract in
+[`doc/api.md`](doc/api.md) and the command JSON schema in
+[`doc/command-schema.md`](doc/command-schema.md).
 
 For local eBUS library development, `lib/ebus` may be a symlink to a separate
 checkout or a copied library source tree; see [`CONTRIBUTING.md`](CONTRIBUTING.md)

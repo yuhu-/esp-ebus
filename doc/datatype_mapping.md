@@ -138,6 +138,7 @@ Representative mappings from ebusd's base `_templates.tsp` and Vaillant
 | U1L / U2L / U4L / S1L / S2L / S4L | eBUS `REQ` numbers (ebusd: no replacement value — extreme value is a normal reading) | Mapped to the sentinel-bearing UINT8/16/32 and INT8/16/32: the extreme value (`0xFF`, `0xFFFF`, `0xFFFF'FFFF`, `0x80`, …) renders `null` instead of the raw number. Accepted edge case — no no-sentinel variants are planned |
 | HCL / VA | Not defined in vendored ebusd 26.1 (`datatype.cpp`) or any vendored TypeSpec | Stale entries — confirm origin before mapping |
 | CHAR17+ / HEX17+ (e.g. CHAR21, HEX18) | `@maxLength` >16 on STR/HEX — needs more than 16 data bytes; NN caps the payload at 16 (spec 5.6). Corpus never emits them | Kept skipped — impossible on the wire; mapper flags the width `unsupported`, no code |
+| BI0-BI7 / boolean | Bit extraction | BI runs collapse into one UINT8 field with a per-bit `bits` map; plain boolean/BOOL commands are gated — no `ebus::DataType` BOOL exists |
 
 ---
 
@@ -292,8 +293,8 @@ Commands can override profile defaults per-field in `commands.json`:
 - This command overrides: min=15, max=20
 - Overrides are persisted to LittleFS and included in `/api/v1/app/commands` output
 
-`min`/`max` of `0` mean **no bound** during write validation: profiles whose
-upstream TypeSpec metadata was
+`min`/`max` of `0` mean **no bound** during write validation (see
+[`doc/api.md`](api.md)): profiles whose upstream TypeSpec metadata was
 not popped by the generator carry `max = 0` (most plain `uint8`/`uint16`
 and all `char*`/`hex*` inventory rows) — those fields accept any value
 the datatype can hold.
@@ -330,6 +331,10 @@ value instead:
 
 ---
 
-This document focuses on wire datatypes and the display/validation metadata
-attached to command fields. Upload recipes are in
-[`doc/commands.md`](commands.md).
+Command JSON schema (keys, `read_cmd`/`write_cmd` anatomy, NN rules,
+limits) is documented in [`doc/command-schema.md`](command-schema.md);
+runtime interfaces (HTTP/MQTT/cron writes, MQTT payload modes, Home
+Assistant discovery) in [`doc/api.md`](api.md); upload recipes in
+[`doc/commands.md`](commands.md). This document focuses on wire
+datatypes and the display/validation metadata attached to command
+fields.

@@ -24,6 +24,8 @@ curl -X POST \
 
 ## Command set upload
 
+Command JSON schema: [`doc/command-schema.md`](command-schema.md).
+
 ```bash
 # Command set upload (commands.json below is just an example — use your own)
 curl -X POST \
@@ -59,18 +61,54 @@ curl -X POST \
 
 ## Write a value (POST, JSON)
 
-Payload shape depends on the command — verify against one writable
-command before use. Schematic example:
+Scalar `value` for single-field commands, object `value` for
+multi-field ones (all non-`ign` fields required; `ign`/`ign_*` fillers
+auto-pad with 0). Full rules: [`doc/api.md`](api.md). Command schema:
+[`doc/command-schema.md`](command-schema.md). `503` means the bus queue
+is full — nothing was sent; a newer write for the same key supersedes
+an earlier pending one.
 
 ```bash
+# single-field
 curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"key":"42","value":55}' \
   http://<device-ip>/api/v1/app/values/write
+
+# multi-field — one-shot full payload, never a partial update
+curl -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"key":"42","value":{"value":55}}' \
+  http://<device-ip>/api/v1/app/values/write
 ```
 
-A `503` response means the bus queue is full — nothing was sent; a
-newer write for the same key supersedes an earlier pending one.
+## Send a raw telegram
+
+The HTTP and MQTT forms accept `ZZ PB SB NN [Data]`; the adapter supplies
+its own source address and generates the CRC. HTTP waits for the transaction
+result; MQTT publishes it asynchronously to `telegram/received`. Full contract:
+[`doc/api.md`](api.md#post-apiv1apptelegramsends).
+
+```bash
+curl -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"hex":"15 07 04 00"}' \
+  http://<device-ip>/api/v1/app/telegram/send
+
+# MQTT: run the subscriber in one terminal (replace <unique-id> and broker)
+mosquitto_sub -h <broker> -t 'ebus/<unique-id>/telegram/received'
+```
+
+In another terminal, publish a telegram:
+
+```bash
+mosquitto_pub -h <broker> -t 'ebus/<unique-id>/telegram/send' \
+  -m '{"hex":"15 07 04 00"}'
+
+# Direct TCP transaction client (library listener, port 3336)
+python3 lib/ebus/tools/telegram_client.py \
+  --host <device-ip> "15 07 04 00"
+```
 
 ## Bus device scan (POST, empty body)
 

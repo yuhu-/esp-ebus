@@ -2,9 +2,9 @@
 #pragma once
 
 #include <ebus/priority.hpp>
-
 #include "app/command.hpp"
 #include "app/ebus_accessor.hpp"
+#include "ebus/priority.hpp"
 
 // Passive read patterns may be incomplete telegrams and must never be sent.
 inline bool requestCommandRead(Command& command) {

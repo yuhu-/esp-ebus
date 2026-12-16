@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "app/ebus_accessor.hpp"
+#include "ebus/priority.hpp"
 
 inline bool configureHostEbusController() {
   auto& controller = getEbusController();

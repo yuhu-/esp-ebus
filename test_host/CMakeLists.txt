@@ -101,6 +101,7 @@ add_library(app_test_support STATIC
     ${PROJECT_ROOT}/src/app/ebus_accessor.cpp
     ${PROJECT_ROOT}/src/app/ha_profile.cpp
     ${PROJECT_ROOT}/src/app/mqtt_ha.cpp
+    ${PROJECT_ROOT}/src/app/telegram.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/mocks/system/logger_stub.cpp
 )
 target_link_libraries(app_test_support PUBLIC
@@ -132,6 +133,7 @@ add_executable(api_tests
     ${PROJECT_ROOT}/src/api/network_api.cpp
     ${PROJECT_ROOT}/src/api/status_api.cpp
     ${PROJECT_ROOT}/src/api/system_api.cpp
+    ${PROJECT_ROOT}/src/api/telegram_api.cpp
     ${PROJECT_ROOT}/src/api/values_api.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/api/values_api_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/api/adc_api_tests.cpp
@@ -144,6 +146,7 @@ add_executable(api_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/api/network_api_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/api/status_api_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/api/system_api_tests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/api/telegram_api_tests.cpp
 )
 target_link_libraries(api_tests PRIVATE
     api_test_support

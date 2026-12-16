@@ -7,6 +7,7 @@
 #include <freertos/task.h>
 #include <mqtt_client.h>
 
+#include <array>
 #include <atomic>
 #include <ebus/detail/json_writer.hpp>
 #include <ebus/device.hpp>
@@ -31,7 +32,8 @@ enum class OutgoingActionType : uint8_t {
   components,
   ha_enable,
   ha_disable,
-  ha_connected
+  ha_connected,
+  telegram
 };
 
 struct OutgoingAction {
@@ -40,7 +42,7 @@ struct OutgoingAction {
   OutgoingActionType type;
   bool ha_remove;  // for Component
   union {
-    ebus::ProtocolInfo protocol_info;  // for Error
+    ebus::ProtocolInfo protocol_info;  // for Error and Telegram
     ebus::FixedString<32> id;          // for Data
     ebus::FixedString<64> key;         // for Update
   };
@@ -64,9 +66,12 @@ struct OutgoingAction {
         ha_remove(remove) {}
 
   explicit OutgoingAction(const ebus::ProtocolInfo& info)
+      : OutgoingAction(info, OutgoingActionType::error) {}
+
+  OutgoingAction(const ebus::ProtocolInfo& info, OutgoingActionType action_type)
       : command(nullptr),
         field_idx(0),
-        type(OutgoingActionType::error),
+        type(action_type),
         ha_remove(false),
         protocol_info(info) {
     master.assign(info.master_view.data(), info.master_view.size());
@@ -144,6 +149,8 @@ class Mqtt {
       const std::function<void(const ebus::JsonChunkVisitor&)>& builder,
       bool prefix = true);
 
+  void onProtocolInfo(const ebus::ProtocolInfo& info);
+
   static void publishData(const std::string& id,
                           const std::vector<uint8_t>& master,
                           const std::vector<uint8_t>& slave);
@@ -183,6 +190,7 @@ class Mqtt {
   std::string root_topic_;
   std::string will_topic_;
   std::string request_topic_;
+  std::string telegram_topic_;
   std::string offline_payload_;
   std::string username_;
   std::string password_;
@@ -202,6 +210,7 @@ class Mqtt {
   std::atomic<uint32_t> published_ = 0;
   std::atomic<uint32_t> publish_failed_ = 0;
   std::atomic<uint32_t> queue_dropped_ = 0;
+  std::atomic<uint32_t> telegram_response_drops_ = 0;
   std::atomic<uint32_t> connects_ = 0;
 
   TaskHandle_t task_handle_ = nullptr;
@@ -214,10 +223,13 @@ class Mqtt {
     char topic[128] = {};
   };
   static constexpr size_t max_pending_subs_ = 4;
+  static constexpr size_t max_pending_telegrams_ = 8;
   PendingSub pending_subs_[max_pending_subs_] = {};
   size_t pending_subs_count_ = 0;
 
   mutable std::recursive_mutex mqtt_mutex_;
+  mutable std::mutex telegram_mutex_;
+  std::array<uint32_t, max_pending_telegrams_> pending_telegrams_{};
 
   static constexpr size_t mqtt_pub_buffer_size_ = 2048;
   char publish_buffers_[mqtt_pub_buffer_size_] = {};
@@ -232,6 +244,8 @@ class Mqtt {
 
   void handleRead(std::string_view payload);
   void handleWrite(std::string_view payload);
+  void handleTelegram(std::string_view payload);
+  void publishTelegramFailure(std::string_view reason);
 
   void handleDirectWrite(std::string_view key, std::string_view val_view);
   void handleValueUpdate(std::string_view key);

@@ -110,6 +110,10 @@ python3 lib/ebus/tools/telegram_client.py \
   --host <device-ip> "15 07 04 00"
 ```
 
+The TCP form speaks newline-delimited hex directly to the library
+listener on port 3336 (up to 4 concurrent connections). Full framing
+and response contract: [`doc/api.md`](api.md#tcp-full-telegram-listener-port-3336).
+
 ## Bus device scan (POST, empty body)
 
 ```bash

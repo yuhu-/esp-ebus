@@ -2,8 +2,10 @@
 # API Contract
 
 Normative reference for the runtime interfaces of the INTERNAL firmware:
-HTTP values API, MQTT topics and payloads, cron writes, and Home
-Assistant discovery behavior. Curl recipes are in
+HTTP values API, MQTT topics and payloads, the TCP listeners (bridge
+ports 3333–3335 and the full-telegram listener on 3336), cron writes,
+and Home Assistant discovery behavior. Curl
+recipes are in
 [`doc/commands.md`](commands.md); the command JSON schema in
 [`doc/command-schema.md`](command-schema.md). Wiki pages are narrative
 guides and may lag — this file and the code it documents ship together.
@@ -154,6 +156,56 @@ that does not finish within five seconds returns `504` with
 Validation error reasons are `invalid_hex`, `telegram_too_short`,
 `invalid_target`, `invalid_command_byte`, `length_mismatch`,
 `data_too_long`, and `line_too_long`; queue rejection is `queue_full`.
+
+## TCP bridge listeners (ports 3333/3334/3335)
+
+Alongside the transaction-oriented listener, the INTERNAL firmware
+exposes the raw bus as byte-stream TCP sockets for external eBUS tools
+(e.g. `ebusd`) — the same client types the legacy bridge variant
+provided. Bus bytes are forwarded with arbitration, timing, and CRC
+handled on-device. Config keys `port_regular` / `port_readonly` /
+`port_enhanced` (fixed to 3333 / 3334 / 3335 in the INTERNAL firmware).
+
+| Port | Client | Behavior |
+|---|---|---|
+| 3333 | regular | Byte-for-byte bridge, full read/write — the peer can inject raw bus bytes |
+| 3334 | read-only | Receive-only monitor; inbound socket data is discarded, the peer never generates bus requests |
+| 3335 | enhanced | ebusd binary protocol on the byte stream: 2-byte escaped commands and encoded response status |
+
+These are raw byte streams — physical timing, arbitration, and CRC are
+visible to the network peer, so Wi-Fi latency can disturb bus
+arbitration. For telegram-level framing with ESP32-internal timing, use
+the port 3336 listener above. The byte protocol itself is `ebusd`'s.
+
+## TCP full-telegram listener (port 3336)
+
+Full-telegram transactions offload bus timing, arbitration, CRC, and
+slave response collection to the adapter: on a 2400-baud half-duplex
+bus, Wi-Fi latency would otherwise disrupt arbitration windows, SYN
+cadence, and slave ACK timeouts. The `ebus` library opens a dedicated
+listener (`port_telegram`, fixed to `3336` in the INTERNAL firmware)
+that exchanges only complete, validated transactions — distinct from
+the byte-stream bridge clients on ports 3333/3334/3335.
+
+- **Request**: newline-delimited hex text — `ZZ PB SB NN [Data]`, hex
+  bytes separated by spaces/tabs (CRLF accepted). The adapter supplies
+  its own source address (`QQ`) and generates CRC and byte stuffing;
+  the telegram type is derived from `ZZ`. A line is capped at 128
+  bytes — overflow fails with `line_too_long`. Up to 4 concurrent
+  connections; a connection persists and may carry multiple frames.
+- **Response**: one newline-delimited JSON object per completed
+  transaction — the same transaction envelope as the HTTP telegram
+  endpoint above (`session_id`, `status`, `telegram_type`, `attempts`,
+  `master_hex`, `slave_hex`, `protocol_error`, `result`, `timestamp`).
+- **Failures**: immediate ingress/queue failures return the same
+  `{"status":"failed","error":"<reason>"}` envelope and reasons as the
+  HTTP telegram endpoint.
+- **Session expiry**: an unanswered request is bounded by
+  `session_timeout_ms`. On expiry only the socket owning it is closed
+  (no synthetic response is sent); other connections stay alive, and a
+  completed connection may submit further telegrams.
+- Reference client: `lib/ebus/tools/telegram_client.py` (usage in
+  [`doc/commands.md`](commands.md#send-a-raw-telegram)).
 
 ## MQTT
 

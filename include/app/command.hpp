@@ -46,10 +46,6 @@ struct FieldRef {
 using FieldVector = ebus::StaticVector<FieldRef, max_fields>;
 }  // namespace command_types
 
-namespace ebus::detail {
-class JsonWriter;
-}
-
 using PollSequence =
     ebus::SequenceImpl<ebus::detail::SequenceLimits::poll_capacity>;
 

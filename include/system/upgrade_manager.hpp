@@ -24,7 +24,7 @@ class UpgradeManager {
   esp_err_t handleUpload(httpd_req_t* req);
   esp_err_t handleHttpUpgrade(httpd_req_t* req);
   static esp_err_t handleStatus(httpd_req_t* req);
-  static void fetchStatus(const ebus::JsonChunkVisitor& visitor);
+  static void fetchStatus(const lessjson::JsonChunkVisitor& visitor);
 
  private:
   static bool performHttpUpgrade(const std::string& url, std::string& error);

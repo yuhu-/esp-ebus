@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <catch2/catch_test_macros.hpp>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 
 #include "api/http_stub_state.hpp"
 #include "app/app_limits.hpp"
 #include "config/app_config_loader.hpp"
 #include "config/config_manager.hpp"
+
+using namespace lessjson;
 
 // The ConfigManager instance backing these tests. NVS itself is the
 // in-memory host mock (test_host/mocks/config/nvs_mock.cpp), so each case
@@ -127,7 +129,7 @@ TEST_CASE("Config API supplies firmware defaults and limits without secrets",
   AppConfig defaults;
   defaults.reset();
   auto number = [&](const char* name, const char* property) {
-    ebus::detail::JsonReader reader(out);
+    JsonReader reader(out);
     reader.next();
     REQUIRE(reader.findKey("fields"));
     reader.next();
@@ -178,7 +180,7 @@ TEST_CASE("Configuration drift JSON closes before the HTTP terminator",
   REQUIRE(handler(&req) == ESP_OK);
   std::string body;
   for (const auto& chunk : req.chunks) body += chunk;
-  REQUIRE(ebus::detail::JsonReader::validate(body));
+  REQUIRE(JsonReader::validate(body));
   REQUIRE(req.chunks.back().empty());
 
   httpd_req_t failed{};

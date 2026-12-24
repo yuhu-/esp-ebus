@@ -12,8 +12,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ebus/address.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/app_limits.hpp"
 #include "app/command_manager.hpp"
@@ -212,7 +212,7 @@ void SystemMonitor::tapBusByte(uint64_t boot_us, uint8_t byte) {
 // Wall offset sampled once per fetch. Reads copy out in small critical
 // sections (never hold a critical across formatting: ms of disabled
 // interrupts would break bus timing).
-void SystemMonitor::fetchTap(const ebus::JsonChunkVisitor& visitor,
+void SystemMonitor::fetchTap(const lessjson::JsonChunkVisitor& visitor,
                              uint64_t since_wall_ms) const {
 #if EBUS_BUS_TAP
   int64_t offset_ms = 0;
@@ -237,7 +237,7 @@ void SystemMonitor::fetchTap(const ebus::JsonChunkVisitor& visitor,
   tail = tap_tail;
   portEXIT_CRITICAL(&tap_mux);
   static constexpr char hex_chars[] = "0123456789abcdef";
-  ebus::detail::JsonWriter writer(visitor);
+  lessjson::JsonWriter writer(visitor);
   auto root = writer.objectScope();
   writer.appendKey("tap");
   {
@@ -273,7 +273,7 @@ void SystemMonitor::fetchTap(const ebus::JsonChunkVisitor& visitor,
   writer.writeField("capacity", tap_capacity);
 #else
   (void)since_wall_ms;
-  ebus::detail::JsonWriter writer(visitor);
+  lessjson::JsonWriter writer(visitor);
   auto root = writer.objectScope();
   writer.appendKey("tap");
   {

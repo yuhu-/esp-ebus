@@ -12,10 +12,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <ebus/detail/json_reader.hpp>
 #include <ebus/priority.hpp>
 #include <ebus/static_vector.hpp>
 #include <ebus/types.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -306,16 +307,16 @@ void Cron::stop() {
   }
 }
 
-Cron::Rule Cron::ruleFromReader(ebus::detail::JsonReader& reader) {
+Cron::Rule Cron::ruleFromReader(lessjson::JsonReader& reader) {
   Rule rule;
   while (true) {
     auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::object_end ||
-        token == ebus::detail::JsonReader::Token::end ||
-        token == ebus::detail::JsonReader::Token::error)
+    if (token == lessjson::JsonReader::Token::object_end ||
+        token == lessjson::JsonReader::Token::end ||
+        token == lessjson::JsonReader::Token::error)
       break;
 
-    if (token == ebus::detail::JsonReader::Token::key) {
+    if (token == lessjson::JsonReader::Token::key) {
       std::string_view key = reader.value();
       if (key == "value") {
         rule.value_json = std::string(reader.rawValue());
@@ -373,18 +374,18 @@ int64_t Cron::loadRules() {
   std::fclose(file);
   if (bytes_read != payload.size()) return -1;
 
-  ebus::detail::JsonReader reader(payload);
-  if (reader.next() != ebus::detail::JsonReader::Token::array_start) return -1;
+  lessjson::JsonReader reader(payload);
+  if (reader.next() != lessjson::JsonReader::Token::array_start) return -1;
 
   std::unordered_map<std::string, Rule> next_rules;
   while (true) {
     auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::array_end ||
-        token == ebus::detail::JsonReader::Token::end ||
-        token == ebus::detail::JsonReader::Token::error)
+    if (token == lessjson::JsonReader::Token::array_end ||
+        token == lessjson::JsonReader::Token::end ||
+        token == lessjson::JsonReader::Token::error)
       break;
 
-    if (token == ebus::detail::JsonReader::Token::object_start) {
+    if (token == lessjson::JsonReader::Token::object_start) {
       Rule rule = ruleFromReader(reader);
       if (app::detail::cron::validateRule(rule, commands_).empty()) {
         next_rules[rule.id] = std::move(rule);
@@ -397,19 +398,19 @@ int64_t Cron::loadRules() {
 }
 
 int64_t Cron::replaceRules(std::string_view payload) {
-  ebus::detail::JsonReader reader(payload);
-  if (reader.next() != ebus::detail::JsonReader::Token::array_start) return -1;
+  lessjson::JsonReader reader(payload);
+  if (reader.next() != lessjson::JsonReader::Token::array_start) return -1;
 
   std::unordered_map<std::string, Rule> next_rules;
 
   while (true) {
     auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::array_end ||
-        token == ebus::detail::JsonReader::Token::end ||
-        token == ebus::detail::JsonReader::Token::error)
+    if (token == lessjson::JsonReader::Token::array_end ||
+        token == lessjson::JsonReader::Token::end ||
+        token == lessjson::JsonReader::Token::error)
       break;
 
-    if (token == ebus::detail::JsonReader::Token::object_start) {
+    if (token == lessjson::JsonReader::Token::object_start) {
       Rule rule = ruleFromReader(reader);
       if (app::detail::cron::validateRule(rule, commands_).empty()) {
         next_rules[rule.id] = std::move(rule);
@@ -421,8 +422,8 @@ int64_t Cron::replaceRules(std::string_view payload) {
   return saveRules();
 }
 
-void Cron::fetchRules(const ebus::JsonChunkVisitor& visitor) const {
-  ebus::detail::JsonWriter writer(visitor);
+void Cron::fetchRules(const lessjson::JsonChunkVisitor& visitor) const {
+  lessjson::JsonWriter writer(visitor);
   auto array_scope = writer.arrayScope();
 
   ebus::StaticVector<const Rule*, max_cron_rules> ordered;
@@ -471,7 +472,7 @@ int64_t Cron::saveRules() const {
   return static_cast<int64_t>(total);
 }
 
-const std::string Cron::evaluate(ebus::detail::JsonReader& reader) {
+const std::string Cron::evaluate(lessjson::JsonReader& reader) {
   return app::detail::cron::validateRule(ruleFromReader(reader), commands_);
 }
 

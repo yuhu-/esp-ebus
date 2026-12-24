@@ -2,13 +2,15 @@
 #define private public
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 #include <utility>
 
 #include "api/commands_api.hpp"
 #include "api/http_stub_state.hpp"
 #include "app/command_manager.hpp"
+
+using namespace lessjson;
 #undef private
 
 namespace {
@@ -82,7 +84,7 @@ TEST_CASE("CommandsApi serves page and lists inserted commands",
   REQUIRE(list_req.content_type == "application/json;charset=utf-8");
   std::string body;
   for (const auto& chunk : list_req.chunks) body += chunk;
-  REQUIRE(ebus::detail::JsonReader::validate(body));
+  REQUIRE(JsonReader::validate(body));
   REQUIRE(body.find(R"("key":"api01")") != std::string::npos);
   REQUIRE(body.find(R"("name":"Api_Test")") != std::string::npos);
   REQUIRE(list_req.chunks.back().empty());

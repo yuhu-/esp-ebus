@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <lessjson/json_writer.hpp>
 #include <string>
 
 #include "app/app_limits.hpp"
@@ -583,7 +584,7 @@ void WifiNetworkManager::logWifiSlice() {
   if (n > 0) logger.warn(buf);
 }
 
-void appendWifiStatus(ebus::detail::JsonWriter& writer) {
+void appendWifiStatus(lessjson::JsonWriter& writer) {
   writer.writeField("last_connect", WifiNetworkManager::getLastConnect());
   writer.writeField("reconnect_count", WifiNetworkManager::getReconnectCount());
   writer.writeField("rssi", WifiNetworkManager::rssi());

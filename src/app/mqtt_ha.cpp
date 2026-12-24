@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 
 #include "app/command_manager.hpp"
@@ -152,8 +152,8 @@ void MqttHA::publishDeviceInfo() const {
     if (!transport_.publish_stream) return;
     transport_.publish_stream(
         topic_buf, 0, true,
-        [&](const ebus::JsonChunkVisitor& v) {
-          ebus::detail::JsonWriter writer(v);
+        [&](const lessjson::JsonChunkVisitor& v) {
+          lessjson::JsonWriter writer(v);
           auto root = writer.objectScope();
           writer.writeField("unique_id", uid_buf);
           writer.writeField("name", name);
@@ -182,21 +182,21 @@ void MqttHA::publishDeviceInfo() const {
   };
 
   publish_diag("button", "restart", "Restart", false, nullptr,
-               [this](ebus::detail::JsonWriter& w) {
+               [this](lessjson::JsonWriter& w) {
                  w.writeField("command_topic", command_topic_);
                  w.writeField("payload_press", "{\"id\":\"restart\"}");
                  w.writeField("entity_category", "config");
                });
 
   publish_diag("sensor", "reset_code", "Reset Code", false, state_topic_buf,
-               [this](ebus::detail::JsonWriter& w) {
+               [this](lessjson::JsonWriter& w) {
                  w.writeField("value_template", "{{value_json.reset_code}}");
                  w.writeField("icon", "mdi:restart");
                  w.writeField("entity_category", "diagnostic");
                });
 
   publish_diag("sensor", "uptime", "Uptime", true, state_topic_buf,
-               [this](ebus::detail::JsonWriter& w) {
+               [this](lessjson::JsonWriter& w) {
                  w.writeField("unit_of_measurement", "s");
                  w.writeField("value_template", "{{value_json.uptime}}");
                  w.writeField("icon", "mdi:clock-outline");
@@ -204,7 +204,7 @@ void MqttHA::publishDeviceInfo() const {
                });
 
   publish_diag("sensor", "free_heap", "Heap Total Free Bytes", false,
-               state_topic_buf, [this](ebus::detail::JsonWriter& w) {
+               state_topic_buf, [this](lessjson::JsonWriter& w) {
                  w.writeField("unit_of_measurement", "B");
                  w.writeField("value_template", "{{value_json.heap.free}}");
                  w.writeField("icon", "mdi:memory");
@@ -212,7 +212,7 @@ void MqttHA::publishDeviceInfo() const {
                });
 
   publish_diag("sensor", "largest_free_block", "Heap Largest Free Block", false,
-               state_topic_buf, [this](ebus::detail::JsonWriter& w) {
+               state_topic_buf, [this](lessjson::JsonWriter& w) {
                  w.writeField("unit_of_measurement", "B");
                  w.writeField("value_template", "{{value_json.heap.largest}}");
                  w.writeField("icon", "mdi:memory");
@@ -220,7 +220,7 @@ void MqttHA::publishDeviceInfo() const {
                });
 
   publish_diag("sensor", "min_free_heap", "Heap Minimum Free Bytes", false,
-               state_topic_buf, [this](ebus::detail::JsonWriter& w) {
+               state_topic_buf, [this](lessjson::JsonWriter& w) {
                  w.writeField("unit_of_measurement", "B");
                  w.writeField("value_template", "{{value_json.heap.min}}");
                  w.writeField("icon", "mdi:memory");
@@ -228,7 +228,7 @@ void MqttHA::publishDeviceInfo() const {
                });
 
   publish_diag("sensor", "rssi", "WiFi RSSI", false, state_topic_buf,
-               [this](ebus::detail::JsonWriter& w) {
+               [this](lessjson::JsonWriter& w) {
                  w.writeField("unit_of_measurement", "dBm");
                  w.writeField("value_template", "{{value_json.rssi}}");
                  w.writeField("icon", "mdi:wifi-strength-4");
@@ -236,14 +236,14 @@ void MqttHA::publishDeviceInfo() const {
                });
 
   publish_diag("sensor", "firmware_version", "Firmware Version", false,
-               state_topic_buf, [this](ebus::detail::JsonWriter& w) {
+               state_topic_buf, [this](lessjson::JsonWriter& w) {
                  w.writeField("value_template", "{{value_json.version}}");
                  w.writeField("icon", "mdi:chip");
                  w.writeField("entity_category", "diagnostic");
                });
 
   publish_diag("sensor", "bus_error_rate", "eBUS Error Rate", false,
-               state_topic_buf, [this](ebus::detail::JsonWriter& w) {
+               state_topic_buf, [this](lessjson::JsonWriter& w) {
                  w.writeField("unit_of_measurement", "%");
                  w.writeField("value_template",
                               "{{value_json.bus.error_rate}}");
@@ -372,8 +372,8 @@ void MqttHA::publishComponent(const Command* command, size_t field_idx,
     if (!transport_.publish_stream) return;
     transport_.publish_stream(
         topic_buf, 0, true,
-        [&](const ebus::JsonChunkVisitor& v) {
-          ebus::detail::JsonWriter writer(v);
+        [&](const lessjson::JsonChunkVisitor& v) {
+          lessjson::JsonWriter writer(v);
           auto root = writer.objectScope();
 
           char pretty_cmd_buf[mqtt_ha_buffer_limits::max_pretty_name_length];

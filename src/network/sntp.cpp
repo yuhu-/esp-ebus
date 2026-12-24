@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <lessjson/json_writer.hpp>
 #include <string>
 
 #include "system/logger.hpp"
@@ -60,7 +61,7 @@ void setTimezone(const AppConfig::Sntp& sntp) {
   }
 }
 
-void appendSntpStatus(ebus::detail::JsonWriter& writer,
+void appendSntpStatus(lessjson::JsonWriter& writer,
                       const AppConfig::Sntp& sntp) {
   writer.writeField("enabled", sntp.enabled);
   const char* active_sntp_server = esp_sntp_getservername(0);

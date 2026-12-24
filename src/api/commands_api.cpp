@@ -10,7 +10,7 @@
 
 #include <cerrno>
 #include <cstdio>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 #ifdef EBUS_COMMANDS_TMP_FILE_PATH
 #include <unistd.h>
 #endif
@@ -29,24 +29,24 @@ extern const char commands_html_start[] asm("_binary_commands_html_start");
 
 // Evaluate a JSON array of command objects. Returns empty string_view on
 // success, or a non-empty error message on the first failing command.
-std::string_view evaluateCommands(ebus::detail::JsonReader& reader) {
+std::string_view evaluateCommands(lessjson::JsonReader& reader) {
   std::string_view eval_error;
   bool header_seen = false;
   while (true) {
     std::string_view row_sv = reader.rawValue();
     if (row_sv.empty()) break;
-    ebus::detail::JsonReader row_reader(row_sv);
+    lessjson::JsonReader row_reader(row_sv);
     auto row_token = row_reader.next();
 
-    if (row_token == ebus::detail::JsonReader::Token::array_start) {
+    if (row_token == lessjson::JsonReader::Token::array_start) {
       if (!header_seen) {
         header_seen = true;
         // Retired columns are rejected like their object-form keys (the
         // persistence loader keeps accepting them for the one-shot
         // migration; /upload goes through that loader).
         row_reader.reset();
-        if (row_reader.next() == ebus::detail::JsonReader::Token::array_start) {
-          while (row_reader.next() == ebus::detail::JsonReader::Token::string) {
+        if (row_reader.next() == lessjson::JsonReader::Token::array_start) {
+          while (row_reader.next() == lessjson::JsonReader::Token::string) {
             if (row_reader.value() == "id") {
               eval_error =
                   "Unsupported column 'id': use pbsb/dx (read side) and "
@@ -69,7 +69,7 @@ std::string_view evaluateCommands(ebus::detail::JsonReader& reader) {
         if (!eval_error.empty()) break;
         continue;
       }
-    } else if (row_token == ebus::detail::JsonReader::Token::object_start) {
+    } else if (row_token == lessjson::JsonReader::Token::object_start) {
       row_reader.reset();
       eval_error = Command::evaluate(row_reader);
       if (!eval_error.empty()) break;
@@ -132,7 +132,7 @@ esp_err_t CommandsApi::handleCommandsEvaluate(httpd_req_t* req) {
   }
   sr.endOfInput();
 
-  ebus::detail::JsonReader& reader = sr.jsonReader();
+  lessjson::JsonReader& reader = sr.jsonReader();
   std::string parse_error;
   if (!HttpUtils::prepareJsonReaderForArray(reader, "commands", parse_error)) {
     HttpUtils::sendErrorResponse(req, "400 Bad Request", "evaluate",
@@ -166,7 +166,7 @@ esp_err_t CommandsApi::handleCommandsInsert(httpd_req_t* req) {
 
   std::string_view body_sv = sr.jsonReader().remaining();
 
-  ebus::detail::JsonReader reader_eval(body_sv);
+  lessjson::JsonReader reader_eval(body_sv);
   std::string parse_error;
   if (!HttpUtils::prepareJsonReaderForArray(reader_eval, "commands",
                                             parse_error)) {
@@ -180,7 +180,7 @@ esp_err_t CommandsApi::handleCommandsInsert(httpd_req_t* req) {
     return ESP_OK;
   }
 
-  ebus::detail::JsonReader reader_insert(body_sv);
+  lessjson::JsonReader reader_insert(body_sv);
   HttpUtils::prepareJsonReaderForArray(reader_insert, "commands", parse_error);
   bool header_seen = false;
   bool legacy_tabular = false;
@@ -189,16 +189,16 @@ esp_err_t CommandsApi::handleCommandsInsert(httpd_req_t* req) {
   while (true) {
     std::string_view cmd_sv = reader_insert.rawValue();
     if (cmd_sv.empty()) break;
-    ebus::detail::JsonReader row_reader(cmd_sv);
+    lessjson::JsonReader row_reader(cmd_sv);
     auto row_token = row_reader.next();
-    if (row_token == ebus::detail::JsonReader::Token::array_start) {
+    if (row_token == lessjson::JsonReader::Token::array_start) {
       if (!header_seen) {
         header_seen = true;
         // Schema detection: legacy headers carry read_cmd, the split
         // schema carries pbsb, the nn column is optional (see saveCommands)
         row_reader.reset();
-        if (row_reader.next() == ebus::detail::JsonReader::Token::array_start) {
-          while (row_reader.next() == ebus::detail::JsonReader::Token::string) {
+        if (row_reader.next() == lessjson::JsonReader::Token::array_start) {
+          while (row_reader.next() == lessjson::JsonReader::Token::string) {
             if (row_reader.value() == "read_cmd") {
               legacy_tabular = true;
             } else if (row_reader.value() == "nn") {
@@ -213,7 +213,7 @@ esp_err_t CommandsApi::handleCommandsInsert(httpd_req_t* req) {
       row_reader.reset();
       instance_->command_manager_.insertCommand(Command::fromTabular(
           row_reader, legacy_tabular, has_nn_col, has_split_cols));
-    } else if (row_token == ebus::detail::JsonReader::Token::object_start) {
+    } else if (row_token == lessjson::JsonReader::Token::object_start) {
       row_reader.reset();
       instance_->command_manager_.insertCommand(Command::fromJson(row_reader));
     }
@@ -330,15 +330,15 @@ esp_err_t CommandsApi::handleCommandsRemove(httpd_req_t* req) {
   }
   sr.endOfInput();
 
-  ebus::detail::JsonReader reader(sr.jsonReader().remaining());
+  lessjson::JsonReader reader(sr.jsonReader().remaining());
   std::string parse_error;
   if (HttpUtils::prepareJsonReaderForArray(reader, "keys", parse_error)) {
     while (true) {
       auto t = reader.next();
-      if (t == ebus::detail::JsonReader::Token::array_end ||
-          t == ebus::detail::JsonReader::Token::end)
+      if (t == lessjson::JsonReader::Token::array_end ||
+          t == lessjson::JsonReader::Token::end)
         break;
-      if (t == ebus::detail::JsonReader::Token::string)
+      if (t == lessjson::JsonReader::Token::string)
         instance_->command_manager_.removeCommand(reader.value());
     }
   } else {

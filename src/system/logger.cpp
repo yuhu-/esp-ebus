@@ -5,8 +5,8 @@
 #include <sys/time.h>
 
 #include <cstring>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/app_limits.hpp"
 
@@ -65,7 +65,7 @@ void Logger::debug(std::string_view message, bool is_json, uint32_t session_id,
   log(LogLevel::debug, message, is_json, session_id, poll_id);
 }
 
-void Logger::fetchLogs(const ebus::JsonChunkVisitor& visitor,
+void Logger::fetchLogs(const lessjson::JsonChunkVisitor& visitor,
                        uint64_t since_millis) const {
   // Iterate through logs one by one to avoid massive heap spikes from vector
   // copies.
@@ -76,7 +76,7 @@ void Logger::fetchLogs(const ebus::JsonChunkVisitor& visitor,
   current_index = index_;
   portEXIT_CRITICAL(&mux_);
 
-  ebus::detail::JsonWriter writer(visitor);
+  lessjson::JsonWriter writer(visitor);
   auto root = writer.objectScope();
   writer.appendKey("logs");
   {
@@ -107,13 +107,13 @@ void Logger::fetchLogs(const ebus::JsonChunkVisitor& visitor,
   }
 }
 
-void Logger::fetchTimeRelation(const ebus::JsonChunkVisitor& visitor) {
+void Logger::fetchTimeRelation(const lessjson::JsonChunkVisitor& visitor) {
   uint64_t current_millis = 0;
   int64_t current_time_millis = 0;
   const bool has_time_relation =
       currentMillisTimeRelation(current_millis, current_time_millis);
 
-  ebus::detail::JsonWriter writer(visitor);
+  lessjson::JsonWriter writer(visitor);
   auto root = writer.objectScope();
   if (has_time_relation) {
     auto relation = writer.objectScope("timeRelation");

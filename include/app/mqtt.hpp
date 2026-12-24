@@ -9,10 +9,10 @@
 
 #include <array>
 #include <atomic>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/device.hpp>
 #include <ebus/types.hpp>
 #include <functional>
+#include <lessjson/json_writer.hpp>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -146,7 +146,7 @@ class Mqtt {
 
   void publishStream(
       const char* topic, uint8_t qos, bool retain,
-      const std::function<void(const ebus::JsonChunkVisitor&)>& builder,
+      const std::function<void(const lessjson::JsonChunkVisitor&)>& builder,
       bool prefix = true);
 
   void onProtocolInfo(const ebus::ProtocolInfo& info);
@@ -269,6 +269,6 @@ class Mqtt {
 // Renders the "mqtt" status section. Colocated here because it reads live
 // Mqtt state; the config slice arrives as a parameter (no new DI).
 // Writes fields only: the caller opens the named object scope.
-void appendMqttStatus(ebus::detail::JsonWriter& writer,
+void appendMqttStatus(lessjson::JsonWriter& writer,
                       const AppConfig::Mqtt& mqtt_config);
 #endif

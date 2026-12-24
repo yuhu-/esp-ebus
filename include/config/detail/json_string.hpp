@@ -2,11 +2,12 @@
 #pragma once
 
 #include <cstdint>
+#include <lessjson/json_reader.hpp>
 #include <string>
 #include <string_view>
 
 // Pure RFC 8259 JSON string escape decoder, exposed for host testing.
-// ebus::detail::JsonReader::value() returns the raw escaped slice.
+// lessjson::JsonReader::value() returns the raw escaped slice.
 namespace config::detail {
 
 inline bool parseHex4(std::string_view s, uint16_t& out) {
@@ -89,7 +90,8 @@ inline bool decodeJsonString(std::string_view escaped, std::string& out,
         break;
       case 'u': {
         uint16_t unit = 0;
-        if (i + 4 >= escaped.size() || !parseHex4(escaped.substr(i + 1, 4), unit)) {
+        if (i + 4 >= escaped.size() ||
+            !parseHex4(escaped.substr(i + 1, 4), unit)) {
           return false;
         }
         i += 4;

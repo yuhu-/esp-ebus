@@ -3,7 +3,7 @@
 
 #if defined(EBUS_INTERNAL)
 
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 
 #include "app/cron.hpp"
 #include "network/http.hpp"
@@ -55,7 +55,7 @@ esp_err_t CronApi::handleCronEvaluate(httpd_req_t* req) {
   }
   sr.endOfInput();
 
-  ebus::detail::JsonReader reader(sr.jsonReader().remaining());
+  lessjson::JsonReader reader(sr.jsonReader().remaining());
   std::string parse_error;
   if (!HttpUtils::prepareJsonReaderForArray(reader, "", parse_error)) {
     HttpUtils::sendErrorResponse(req, "400 Bad Request", "evaluate",
@@ -66,10 +66,10 @@ esp_err_t CronApi::handleCronEvaluate(httpd_req_t* req) {
   std::string eval_error;
   while (true) {
     const auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::array_end ||
-        token == ebus::detail::JsonReader::Token::end)
+    if (token == lessjson::JsonReader::Token::array_end ||
+        token == lessjson::JsonReader::Token::end)
       break;
-    if (token != ebus::detail::JsonReader::Token::object_start) {
+    if (token != lessjson::JsonReader::Token::object_start) {
       eval_error = "Each cron rule must be a JSON object";
       break;
     }

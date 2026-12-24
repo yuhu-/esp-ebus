@@ -67,9 +67,9 @@ class Logger {
   void debug(std::string_view message, bool is_json = false,
              uint32_t session_id = 0, uint16_t poll_id = 0);
 
-  void fetchLogs(const ebus::JsonChunkVisitor& visitor,
+  void fetchLogs(const lessjson::JsonChunkVisitor& visitor,
                  uint64_t since_millis = 0) const;
-  static void fetchTimeRelation(const ebus::JsonChunkVisitor& visitor);
+  static void fetchTimeRelation(const lessjson::JsonChunkVisitor& visitor);
 
   TaskHandle_t getTaskHandle() const { return print_task_; }
   size_t getQueueSize() const;

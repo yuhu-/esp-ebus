@@ -7,7 +7,7 @@
 
 #include <freertos/FreeRTOS.h>
 
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 #include <string_view>
 
@@ -26,5 +26,5 @@ class Mqtt {
   static void publishError(int) {}
 };
 
-void appendMqttStatus(ebus::detail::JsonWriter& writer,
+void appendMqttStatus(lessjson::JsonWriter& writer,
                       const AppConfig::Mqtt& mqtt_config);

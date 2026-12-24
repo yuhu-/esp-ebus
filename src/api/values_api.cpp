@@ -4,8 +4,8 @@
 #if defined(EBUS_INTERNAL)
 
 #include <cstdio>
-#include <ebus/detail/json_reader.hpp>
 #include <ebus/priority.hpp>
+#include <lessjson/json_reader.hpp>
 
 #include "app/command_manager.hpp"
 #include "app/command_read.hpp"
@@ -62,13 +62,13 @@ esp_err_t ValuesApi::handleValuesWrite(httpd_req_t* req) {
   sr.endOfInput();
 
   std::string_view body_sv = sr.jsonReader().remaining();
-  ebus::detail::JsonReader reader(body_sv);
+  lessjson::JsonReader reader(body_sv);
   std::string key;
   // findKey matches current-level keys: consume the opening brace first
   // (a fresh reader positions depth before it and never matches).
-  if (reader.next() == ebus::detail::JsonReader::Token::object_start &&
+  if (reader.next() == lessjson::JsonReader::Token::object_start &&
       reader.findKey("key") &&
-      reader.next() == ebus::detail::JsonReader::Token::string) {
+      reader.next() == lessjson::JsonReader::Token::string) {
     key = std::string(reader.value());
   }
 
@@ -85,9 +85,9 @@ esp_err_t ValuesApi::handleValuesWrite(httpd_req_t* req) {
     return ESP_OK;
   }
 
-  ebus::detail::JsonReader value_reader(body_sv);
+  lessjson::JsonReader value_reader(body_sv);
   const bool has_value =
-      value_reader.next() == ebus::detail::JsonReader::Token::object_start &&
+      value_reader.next() == lessjson::JsonReader::Token::object_start &&
       value_reader.findKey("value");
   const bool fieldless_write = !has_value && command->canWriteWithoutValue();
 
@@ -126,13 +126,13 @@ esp_err_t ValuesApi::handleValuesRead(httpd_req_t* req) {
   }
   sr.endOfInput();
 
-  ebus::detail::JsonReader reader(sr.jsonReader().remaining());
+  lessjson::JsonReader reader(sr.jsonReader().remaining());
   std::string key;
   // findKey matches current-level keys: consume the opening brace first
   // (a fresh reader positions depth before it and never matches).
-  if (reader.next() == ebus::detail::JsonReader::Token::object_start &&
+  if (reader.next() == lessjson::JsonReader::Token::object_start &&
       reader.findKey("key") &&
-      reader.next() == ebus::detail::JsonReader::Token::string) {
+      reader.next() == lessjson::JsonReader::Token::string) {
     key = std::string(reader.value());
   }
 

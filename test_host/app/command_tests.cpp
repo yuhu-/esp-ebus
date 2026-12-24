@@ -2,14 +2,15 @@
 #define CATCH_CONFIG_MAIN
 #include <catch2/catch_test_macros.hpp>
 #include <ebus/data_types.hpp>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
 
 using namespace ebus::detail;
+using namespace lessjson;
 
 TEST_CASE("Command fromJson roundtrip preserves fields", "[Command]") {
   std::string json =
@@ -162,7 +163,7 @@ TEST_CASE("Command toJson serializes fields", "[Command]") {
   Command cmd = Command::fromJson(reader);
 
   std::string out;
-  ebus::detail::JsonWriter writer([&out](std::string_view s) { out += s; });
+  JsonWriter writer([&out](std::string_view s) { out += s; });
   {
     auto scope = writer.objectScope();
     writer.writeField("key", cmd.getKey());
@@ -247,7 +248,7 @@ TEST_CASE("Command writeValuePayload formats single and multi fields flat",
     cmd.setData(ebus::ByteView(data));
 
     std::string out;
-    ebus::detail::JsonWriter writer([&out](std::string_view s) { out += s; });
+    JsonWriter writer([&out](std::string_view s) { out += s; });
     {
       auto scope = writer.objectScope();
       cmd.writeValuePayload(writer);
@@ -275,7 +276,7 @@ TEST_CASE("Command writeValuePayload formats single and multi fields flat",
     cmd.setData(ebus::ByteView(data));
 
     std::string out;
-    ebus::detail::JsonWriter writer([&out](std::string_view s) { out += s; });
+    JsonWriter writer([&out](std::string_view s) { out += s; });
     {
       auto scope = writer.objectScope();
       cmd.writeValuePayload(writer);
@@ -1240,7 +1241,7 @@ TEST_CASE("Command bits map parses and expands payload per bit", "[Command]") {
   cmd.setData(ebus::ByteView(data));
 
   std::string out;
-  ebus::detail::JsonWriter writer([&out](std::string_view s) { out += s; });
+  JsonWriter writer([&out](std::string_view s) { out += s; });
   {
     auto scope = writer.objectScope();
     cmd.writeValuePayload(writer);
@@ -1255,8 +1256,7 @@ TEST_CASE("Command bits map parses and expands payload per bit", "[Command]") {
 
   // getValueJson expands too (single-field bits is never a bare scalar).
   std::string value_out;
-  ebus::detail::JsonWriter vwriter(
-      [&value_out](std::string_view s) { value_out += s; });
+  JsonWriter vwriter([&value_out](std::string_view s) { value_out += s; });
   cmd.getValueJson(vwriter);
   REQUIRE(value_out.find("\"bi\":1") != std::string::npos);
 }

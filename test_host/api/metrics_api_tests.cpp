@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define private public
 #include <catch2/catch_test_macros.hpp>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 
 #include "api/metrics_api.hpp"
 #include "app/ebus_test_helpers.hpp"
+
+using namespace lessjson;
 #undef private
 
 TEST_CASE("MetricsApi streams valid metrics JSON", "[metrics_api]") {
@@ -16,7 +18,7 @@ TEST_CASE("MetricsApi streams valid metrics JSON", "[metrics_api]") {
 
   std::string body;
   for (const auto& chunk : req.chunks) body += chunk;
-  REQUIRE(ebus::detail::JsonReader::validate(body));
+  REQUIRE(JsonReader::validate(body));
   REQUIRE(body.size() > 2);
   REQUIRE(body.front() == '{');
   REQUIRE(body.back() == '}');

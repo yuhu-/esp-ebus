@@ -9,7 +9,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/mqtt.hpp"
 #include "config/app_config.hpp"
@@ -35,7 +35,7 @@ esp_err_t NetworkApi::handleNetwork(httpd_req_t* req) {
   HttpUtils::ChunkedResponse response(req);
   httpd_resp_set_type(req, "application/json;charset=utf-8");
   HttpUtils::applyCustomHeaders(req);
-  ebus::detail::JsonWriter writer(
+  lessjson::JsonWriter writer(
       [&response](std::string_view chunk) { response.write(chunk); });
   {
     auto scope = writer.objectScope();
@@ -97,7 +97,7 @@ esp_err_t NetworkApi::handleWifiScan(httpd_req_t* req) {
 
   httpd_resp_set_type(req, "application/json;charset=utf-8");
   HttpUtils::applyCustomHeaders(req);
-  ebus::detail::JsonWriter writer(
+  lessjson::JsonWriter writer(
       [&response](std::string_view chunk) { response.write(chunk); });
 
   {

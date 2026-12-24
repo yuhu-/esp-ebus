@@ -49,7 +49,7 @@ class CommandManager {
   int64_t saveCommands() const;
   int64_t wipeCommands();
 
-  void fetchCommands(const ebus::JsonChunkVisitor& visitor) const;
+  void fetchCommands(const lessjson::JsonChunkVisitor& visitor) const;
 
   template <typename Func>
   void forEachCommand(Func&& func) const {
@@ -70,7 +70,7 @@ class CommandManager {
   bool queueWrite(std::string_view key, ebus::ByteView message);
   void handleWriteResult(const ebus::ProtocolInfo& info);
 
-  void fetchValues(const ebus::JsonChunkVisitor& visitor) const;
+  void fetchValues(const lessjson::JsonChunkVisitor& visitor) const;
 
   // Min/Max override storage (separate from Command to save memory)
   float getFieldMinOverride(uint8_t key_id, size_t field_idx) const;

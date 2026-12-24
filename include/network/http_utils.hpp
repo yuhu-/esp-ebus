@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 #include <string_view>
 
@@ -65,13 +65,13 @@ class StreamingReader {
 
   bool feedAll();
   void endOfInput() const;
-  ebus::detail::JsonReader& jsonReader();
+  lessjson::JsonReader& jsonReader();
   bool isValid() const { return valid_; }
 
  private:
   httpd_req_t* req_;
   std::string fallback_body_;
-  ebus::detail::JsonReader fallback_reader_;
+  lessjson::JsonReader fallback_reader_;
   bool valid_ = false;
   bool use_streaming_ = false;
 };
@@ -109,7 +109,7 @@ void applyCustomHeaders(httpd_req_t* req);
 // Handles both bare arrays and objects with a specific array key (e.g.,
 // {"commands": [...]}). On success, the reader is positioned at the start of
 // the array. On failure, returns false and populates error_out.
-bool prepareJsonReaderForArray(ebus::detail::JsonReader& reader,
+bool prepareJsonReaderForArray(lessjson::JsonReader& reader,
                                std::string_view expected_array_key,
                                std::string& error_out);
 

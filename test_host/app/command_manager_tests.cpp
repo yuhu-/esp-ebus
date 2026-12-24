@@ -7,17 +7,17 @@
 #include <cstdio>
 #include <cstring>
 #include <ebus/data_types.hpp>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/utils.hpp>
 #include <iostream>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
 #include "app/ebus_test_helpers.hpp"
 
 using namespace ebus::detail;
-using namespace ebus;
+using namespace lessjson;
 
 Command makeCommand(const std::string& key, const std::string& name,
                     bool active, bool master, int position,
@@ -172,7 +172,7 @@ TEST_CASE("Command getValueJson outputs null for empty data", "[Command]") {
   Command cmd = makeCommand("01", "Test", true, true, 1, "uint8", "fe070009");
 
   std::string out;
-  ebus::detail::JsonWriter writer([&out](std::string_view s) { out += s; });
+  JsonWriter writer([&out](std::string_view s) { out += s; });
   cmd.getValueJson(writer);
   writer.flush();
 
@@ -187,7 +187,7 @@ TEST_CASE("Command getValueJson outputs value for set data", "[Command]") {
   cmd.setData(ebus::ByteView(data));
 
   std::string out;
-  ebus::detail::JsonWriter writer([&out](std::string_view s) { out += s; });
+  JsonWriter writer([&out](std::string_view s) { out += s; });
   cmd.getValueJson(writer);
   writer.flush();
 

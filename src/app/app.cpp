@@ -155,7 +155,8 @@ bool App::initServices() {
          mqtt_.publish(topic, qos, retain, payload, prefix);
        },
        [this](const char* topic, uint8_t qos, bool retain,
-              const std::function<void(const ebus::JsonChunkVisitor&)>& builder,
+              const std::function<void(const lessjson::JsonChunkVisitor&)>&
+                  builder,
               bool prefix) {
          mqtt_.publishStream(topic, qos, retain, builder, prefix);
        }});

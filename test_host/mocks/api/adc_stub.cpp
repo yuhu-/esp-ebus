@@ -2,6 +2,8 @@
 #include "adc_stub_state.hpp"
 #include "hardware/adc.hpp"
 
+using namespace lessjson;
+
 namespace HostAdcStub {
 
 State& state() {
@@ -34,7 +36,7 @@ uint32_t Adc::effectivePerChannelSampleRate(uint32_t sample_rate,
   (void)channel_mask;
   return HostAdcStub::state().effective_sample_rate;
 }
-bool Adc::streamRaw(const ebus::JsonChunkVisitor& visitor, uint32_t sample_rate,
+bool Adc::streamRaw(const JsonChunkVisitor& visitor, uint32_t sample_rate,
                     uint32_t samples_per_channel, uint32_t channel_mask) const {
   auto& stub_state = HostAdcStub::state();
   ++stub_state.stream_calls;

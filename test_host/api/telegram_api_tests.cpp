@@ -3,7 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <condition_variable>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_writer.hpp>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -14,6 +14,8 @@
 #include "app/ebus_test_helpers.hpp"
 #include "app/telegram.hpp"
 #include "network/http_utils.hpp"
+
+using namespace lessjson;
 
 class TelegramApiTestAccess {
  public:
@@ -64,7 +66,7 @@ TEST_CASE("Telegram hex parsing validates raw frames", "[telegram_api]") {
 TEST_CASE("Telegram failure response uses the settled envelope",
           "[telegram_api]") {
   std::string response;
-  ebus::detail::JsonWriter writer(
+  JsonWriter writer(
       [&response](std::string_view chunk) { response.append(chunk); });
   Telegram::writeFailure(writer, "queue_full");
 
@@ -84,7 +86,7 @@ TEST_CASE("Telegram transaction response uses the settled fields",
   info.timestamp = 123456789;
 
   std::string response;
-  ebus::detail::JsonWriter writer(
+  JsonWriter writer(
       [&response](std::string_view chunk) { response.append(chunk); });
   Telegram::writeTransaction(writer, info);
 

@@ -7,8 +7,8 @@
 #include <freertos/task.h>
 
 #include <cstdint>
-#include <ebus/detail/json_reader.hpp>
 #include <ebus/types.hpp>
+#include <lessjson/json_reader.hpp>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -38,14 +38,14 @@ class Cron {
   int64_t loadRules();
   int64_t replaceRules(std::string_view payload);
 
-  void fetchRules(const ebus::JsonChunkVisitor& visitor) const;
+  void fetchRules(const lessjson::JsonChunkVisitor& visitor) const;
 
-  const std::string evaluate(ebus::detail::JsonReader& reader);
+  const std::string evaluate(lessjson::JsonReader& reader);
 
   TaskHandle_t getTaskHandle() const { return task_handle_; }
   size_t getRulesCount() const { return rules_.size(); }
 
-  static Rule ruleFromReader(ebus::detail::JsonReader& reader);
+  static Rule ruleFromReader(lessjson::JsonReader& reader);
 
  private:
   CommandManager& commands_;

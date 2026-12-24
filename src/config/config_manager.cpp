@@ -7,8 +7,8 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 #include <vector>
 
@@ -153,7 +153,7 @@ bool readEntryValueAsString(nvs_handle_t handle, const nvs_entry_info_t& info,
   }
 }
 
-void fillJsonFromNvs(ebus::detail::JsonWriter& writer, nvs_handle_t handle) {
+void fillJsonFromNvs(lessjson::JsonWriter& writer, nvs_handle_t handle) {
   nvs_iterator_t it = nullptr;
   if (nvs_entry_find("nvs", nvs_namespace, NVS_TYPE_ANY, &it) != ESP_OK) {
     return;
@@ -289,7 +289,7 @@ esp_err_t handleConfigDrift(httpd_req_t* req) {
   HttpUtils::applyCustomHeaders(req);
   HttpUtils::ChunkedResponse response(req);
   {
-    ebus::detail::JsonWriter writer(
+    lessjson::JsonWriter writer(
         [&response](std::string_view chunk) { response.write(chunk); });
     auto root = writer.objectScope();
     writer.writeField("staged", !keys.empty());
@@ -314,7 +314,7 @@ void ConfigManager::registerHandlers() {
   registerUri("/api/v1/app/config/drift", HTTP_GET, handleConfigDrift);
 }
 
-void ConfigManager::fetchConfig(const ebus::JsonChunkVisitor& visitor) {
+void ConfigManager::fetchConfig(const lessjson::JsonChunkVisitor& visitor) {
   if (!ensureNvsReady()) {
     visitor("{}");
     return;
@@ -330,7 +330,7 @@ void ConfigManager::fetchConfig(const ebus::JsonChunkVisitor& visitor) {
 
   AppConfig defaults;
   defaults.reset();
-  ebus::detail::JsonWriter writer(visitor);
+  lessjson::JsonWriter writer(visitor);
   {
     auto root = writer.objectScope();
     {
@@ -389,8 +389,8 @@ bool ConfigManager::writeConfigJson(std::string_view body, std::string& error) {
     return false;
   }
 
-  ebus::detail::JsonReader reader(body);
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) {
+  lessjson::JsonReader reader(body);
+  if (reader.next() != lessjson::JsonReader::Token::object_start) {
     error = "JSON root must be an object";
     return false;
   }
@@ -407,15 +407,16 @@ bool ConfigManager::writeConfigJson(std::string_view body, std::string& error) {
 
   while (ok) {
     auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::object_end ||
-        token == ebus::detail::JsonReader::Token::end)
+    if (token == lessjson::JsonReader::Token::object_end ||
+        token == lessjson::JsonReader::Token::end)
       break;
-    if (token == ebus::detail::JsonReader::Token::key) {
+    if (token == lessjson::JsonReader::Token::key) {
       std::string key(reader.value());
-      if (reader.next() == ebus::detail::JsonReader::Token::string) {
+      if (reader.next() == lessjson::JsonReader::Token::string) {
         std::string value(reader.value());
         // Decode JSON escapes and reject over-length MQTT passwords instead of
-        // letting boot truncate them silently (mirrors AppConfig::mergeFlatJson).
+        // letting boot truncate them silently (mirrors
+        // AppConfig::mergeFlatJson).
         if (key == "mqttPass") {
           std::string decoded;
           if (!config::detail::decodeJsonString(value, decoded)) {

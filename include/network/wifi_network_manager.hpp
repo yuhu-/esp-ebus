@@ -4,7 +4,7 @@
 #include <esp_netif_types.h>
 #include <esp_wifi.h>
 
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 #include <string_view>
 
@@ -84,4 +84,4 @@ class WifiNetworkManager {
 // Renders the "wifi" status section. Colocated here because it reads
 // exclusively live WifiNetworkManager state (no config snapshot needed).
 // Writes fields only: the caller opens the named object scope.
-void appendWifiStatus(ebus::detail::JsonWriter& writer);
+void appendWifiStatus(lessjson::JsonWriter& writer);

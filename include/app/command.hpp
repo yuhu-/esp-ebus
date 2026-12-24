@@ -4,9 +4,10 @@
 #if defined(EBUS_INTERNAL)
 
 #include <ebus/data_types.hpp>
-#include <ebus/detail/json_reader.hpp>
 #include <ebus/static_vector.hpp>
 #include <ebus/types.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -145,19 +146,19 @@ class Command {
   bool getFieldByteValue(size_t i, uint8_t& out) const;
   // Writes one JSON key per bit of field i: {"<bitname>":0|1,...}.
   // Returns false (writes nothing) when the field has no map.
-  bool writeFieldBits(ebus::detail::JsonWriter& writer, size_t i) const;
+  bool writeFieldBits(lessjson::JsonWriter& writer, size_t i) const;
 
   bool matches(ebus::ByteView master_view) const;
 
-  void writeFieldValue(ebus::detail::JsonWriter& writer, size_t i) const;
+  void writeFieldValue(lessjson::JsonWriter& writer, size_t i) const;
   // Writes "text" with the HA enum display name when the decoded number
   // maps (key_value_pairs); returns false (writes nothing) otherwise.
-  bool writeFieldText(ebus::detail::JsonWriter& writer, size_t i) const;
-  void writeValuePayload(ebus::detail::JsonWriter& writer) const;
+  bool writeFieldText(lessjson::JsonWriter& writer, size_t i) const;
+  void writeValuePayload(lessjson::JsonWriter& writer) const;
   // Raw (unquoted, unescaped) text of field i; "null" when undecodable.
   std::string getFieldPlain(size_t i) const;
 
-  void getValueJson(ebus::detail::JsonWriter& writer) const;
+  void getValueJson(lessjson::JsonWriter& writer) const;
 
   ebus::Sequence getVectorFromJson(std::string_view json) const;
   ebus::Sequence getVectorFromValue(std::string_view value_json,
@@ -176,13 +177,13 @@ class Command {
 
   size_t writeLogMessage(char* buf, size_t len) const;
 
-  static Command fromJson(ebus::detail::JsonReader& reader);
+  static Command fromJson(lessjson::JsonReader& reader);
   // legacy: rows carry read_cmd/write_cmd wire hex instead of zz/pbsb/dx.
   // has_nn: compact rows include the optional nn column (see saveCommands;
   // sniffed from the header row by the loaders).
   // split: rows carry the split pbsb/dx/wpbsb/wdx columns; without it compact
   // rows use the pre-split id/wid columns (read path for one-shot migration).
-  static Command fromTabular(ebus::detail::JsonReader& reader, bool legacy,
+  static Command fromTabular(lessjson::JsonReader& reader, bool legacy,
                              bool has_nn = true, bool split = false);
 
   // Validates a full command object. The strict form (default) rejects the
@@ -190,7 +191,7 @@ class Command {
   // allow_legacy so stored files in the pre-rename/pre-split schema still
   // parse, reporting used_legacy when any legacy key was consumed so the
   // caller can rewrite the file once.
-  static std::string_view evaluate(ebus::detail::JsonReader& reader,
+  static std::string_view evaluate(lessjson::JsonReader& reader,
                                    bool allow_legacy = false,
                                    bool* used_legacy = nullptr);
 

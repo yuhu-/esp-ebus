@@ -2,12 +2,15 @@
 #define private public
 #define protected public
 #include <catch2/catch_test_macros.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 
 #include "api/values_api.hpp"
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
 #include "app/ebus_test_helpers.hpp"
+
+using namespace lessjson;
 #undef private
 #undef protected
 
@@ -30,7 +33,7 @@ std::string makeCommandJson() {
 void insertTestCommand() {
   command_manager.wipeCommands();
   const std::string command_json = makeCommandJson();
-  ebus::detail::JsonReader reader(command_json);
+  JsonReader reader(command_json);
   Command command = Command::fromJson(reader);
   command_manager.insertCommand(std::move(command));
 }
@@ -118,7 +121,7 @@ TEST_CASE("ValuesApi writes a fieldless command with key only",
   const std::string command_json =
       R"({"key":"stop","name":"Ioteststop","write_cmd":"08b5060101",)"
       R"("interval":0,"master":false,"fields":[]})";
-  ebus::detail::JsonReader reader(command_json);
+  JsonReader reader(command_json);
   command_manager.insertCommand(Command::fromJson(reader));
   ValuesApi api(command_manager);
   QueueGuard queue;  // Cancel the queued write on scope exit.
@@ -208,7 +211,7 @@ TEST_CASE("ValuesApi rejects sending passive match patterns", "[values_api]") {
   command_manager.wipeCommands();
   const std::string json =
       R"({"key":"passive","name":"Room","read_cmd":"51501407","interval":0,"master":true,"fields":[{"name":"value","profile":"data2b_celsius","position":4}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
   ValuesApi api(command_manager);
   httpd_req_t req{};
@@ -364,7 +367,7 @@ TEST_CASE("ValuesApi writes multi-field commands with a value object",
       {"name": "b", "profile": "uint16", "position": 2, "ha_profile": ""}
     ]
   })";
-  ebus::detail::JsonReader reader(command_json);
+  JsonReader reader(command_json);
   command_manager.insertCommand(Command::fromJson(reader));
   REQUIRE(command_manager.findCommand("mf") != nullptr);
   ValuesApi api(command_manager);

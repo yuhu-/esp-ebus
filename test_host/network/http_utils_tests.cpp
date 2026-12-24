@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 
 #include "logger_stub_state.hpp"
 #include "network/http_utils.hpp"
+
+using namespace lessjson;
 
 TEST_CASE("StreamingReader feeds partial request reads", "[http_utils]") {
   const std::string payload = R"({"value":42})";
@@ -20,9 +22,9 @@ TEST_CASE("StreamingReader feeds partial request reads", "[http_utils]") {
   reader.endOfInput();
 
   auto& json = reader.jsonReader();
-  REQUIRE(json.next() == ebus::detail::JsonReader::Token::object_start);
+  REQUIRE(json.next() == JsonReader::Token::object_start);
   REQUIRE(json.findKey("value"));
-  REQUIRE(json.next() == ebus::detail::JsonReader::Token::number);
+  REQUIRE(json.next() == JsonReader::Token::number);
   REQUIRE(json.asNum<int>() == 42);
   REQUIRE(req.received_bytes == payload.size());
 }
@@ -41,9 +43,9 @@ TEST_CASE("StreamingReader accepts a body larger than its stream buffer",
   REQUIRE(reader.feedAll());
   reader.endOfInput();
   auto& json = reader.jsonReader();
-  REQUIRE(json.next() == ebus::detail::JsonReader::Token::object_start);
+  REQUIRE(json.next() == JsonReader::Token::object_start);
   REQUIRE(json.findKey("value"));
-  REQUIRE(json.next() == ebus::detail::JsonReader::Token::string);
+  REQUIRE(json.next() == JsonReader::Token::string);
   REQUIRE(json.value().size() == value.size());
   REQUIRE(req.received_bytes == payload.size());
 }
@@ -68,9 +70,9 @@ TEST_CASE("StreamingReader boundary switches at stream buffer size",
     REQUIRE(reader.feedAll());
     reader.endOfInput();
     auto& json = reader.jsonReader();
-    REQUIRE(json.next() == ebus::detail::JsonReader::Token::object_start);
+    REQUIRE(json.next() == JsonReader::Token::object_start);
     REQUIRE(json.findKey("x"));
-    REQUIRE(json.next() == ebus::detail::JsonReader::Token::string);
+    REQUIRE(json.next() == JsonReader::Token::string);
     REQUIRE(json.value().size() ==
             HttpUtils::streaming_buffer_size - prefix.size() - suffix.size());
   }
@@ -91,9 +93,9 @@ TEST_CASE("StreamingReader boundary switches at stream buffer size",
     REQUIRE(reader.isValid());
     REQUIRE(reader.feedAll());
     auto& json = reader.jsonReader();
-    REQUIRE(json.next() == ebus::detail::JsonReader::Token::object_start);
+    REQUIRE(json.next() == JsonReader::Token::object_start);
     REQUIRE(json.findKey("x"));
-    REQUIRE(json.next() == ebus::detail::JsonReader::Token::string);
+    REQUIRE(json.next() == JsonReader::Token::string);
     REQUIRE(json.value().size() == HttpUtils::streaming_buffer_size + 1 -
                                        prefix.size() - suffix.size());
   }
@@ -118,9 +120,9 @@ TEST_CASE("HTTP body size limit accepts exact maximum and rejects one over",
     REQUIRE(reader.isValid());
     REQUIRE(reader.feedAll());
     auto& json = reader.jsonReader();
-    REQUIRE(json.next() == ebus::detail::JsonReader::Token::object_start);
+    REQUIRE(json.next() == JsonReader::Token::object_start);
     REQUIRE(json.findKey("x"));
-    REQUIRE(json.next() == ebus::detail::JsonReader::Token::string);
+    REQUIRE(json.next() == JsonReader::Token::string);
     REQUIRE(json.value().size() ==
             HttpUtils::max_request_body_size - prefix.size() - suffix.size());
   }
@@ -203,27 +205,27 @@ TEST_CASE("readBody handles chunked reads, limits and failures",
 TEST_CASE("prepareJsonReaderForArray supports arrays and keyed arrays",
           "[http_utils]") {
   std::string error;
-  ebus::detail::JsonReader direct(R"([1,2])");
+  JsonReader direct(R"([1,2])");
   REQUIRE(HttpUtils::prepareJsonReaderForArray(direct, "items", error));
-  REQUIRE(direct.next() == ebus::detail::JsonReader::Token::number);
+  REQUIRE(direct.next() == JsonReader::Token::number);
   REQUIRE(direct.asNum<int>() == 1);
 
-  ebus::detail::JsonReader keyed(R"({"items":[{"id":"a"}]})");
+  JsonReader keyed(R"({"items":[{"id":"a"}]})");
   REQUIRE(HttpUtils::prepareJsonReaderForArray(keyed, "items", error));
-  REQUIRE(keyed.next() == ebus::detail::JsonReader::Token::object_start);
+  REQUIRE(keyed.next() == JsonReader::Token::object_start);
 
-  ebus::detail::JsonReader missing(R"({"other":[]})");
+  JsonReader missing(R"({"other":[]})");
   REQUIRE_FALSE(HttpUtils::prepareJsonReaderForArray(missing, "items", error));
   REQUIRE(error.find("must contain") != std::string::npos);
 
   error.clear();
-  ebus::detail::JsonReader wrong_type(R"({"items":{}})");
+  JsonReader wrong_type(R"({"items":{}})");
   REQUIRE_FALSE(
       HttpUtils::prepareJsonReaderForArray(wrong_type, "items", error));
   REQUIRE(error == "Expected a JSON array.");
 
   error.clear();
-  ebus::detail::JsonReader scalar("42");
+  JsonReader scalar("42");
   REQUIRE_FALSE(HttpUtils::prepareJsonReaderForArray(scalar, "items", error));
   REQUIRE(error == "JSON root must be an object or a direct array.");
 }
@@ -264,7 +266,7 @@ TEST_CASE("standard JSON responses include expected fields and headers",
   REQUIRE(failure.status == "400 Bad Request");
   REQUIRE(failure.final_body ==
           R"({"id":"save","status":"failed","error":"invalid"})");
-  REQUIRE(ebus::detail::JsonReader::validate(failure.final_body));
+  REQUIRE(JsonReader::validate(failure.final_body));
   HttpUtils::setCustomHeaders("");
 }
 

@@ -24,13 +24,13 @@ class Logger {
   void info(std::string_view, bool = false, uint32_t = 0, uint16_t = 0) {}
   void debug(std::string_view, bool = false, uint32_t = 0, uint16_t = 0) {}
 
-  void fetchLogs(const ebus::JsonChunkVisitor& visitor,
+  void fetchLogs(const lessjson::JsonChunkVisitor& visitor,
                  uint64_t since_millis = 0) const {
     last_since_millis_ = since_millis;
     ++fetch_count_;
     if (visitor) visitor(R"({"logs":[]})");
   }
-  static void fetchTimeRelation(const ebus::JsonChunkVisitor& visitor) {
+  static void fetchTimeRelation(const lessjson::JsonChunkVisitor& visitor) {
     if (visitor) visitor(R"({"time_relation":true})");
   }
   uint64_t lastSinceMillis() const { return last_since_millis_; }

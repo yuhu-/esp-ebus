@@ -4,8 +4,8 @@
 #include <esp_err.h>
 
 #include <cstring>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <mutex>
 #include <utility>
 
@@ -17,8 +17,8 @@ namespace {
 std::vector<std::pair<std::string, std::string>> custom_headers;
 
 char streaming_buffer[streaming_buffer_size];
-ebus::detail::JsonReader streaming_reader(streaming_buffer,
-                                          sizeof(streaming_buffer));
+lessjson::JsonReader streaming_reader(streaming_buffer,
+                                      sizeof(streaming_buffer));
 std::mutex streaming_mutex;
 }  // namespace
 
@@ -49,7 +49,7 @@ StreamingReader::StreamingReader(httpd_req_t* req) : req_(req) {
       return;
     }
     valid_ = true;
-    fallback_reader_ = ebus::detail::JsonReader(fallback_body_);
+    fallback_reader_ = lessjson::JsonReader(fallback_body_);
   }
 }
 
@@ -81,7 +81,7 @@ void StreamingReader::endOfInput() const {
   }
 }
 
-ebus::detail::JsonReader& StreamingReader::jsonReader() {
+lessjson::JsonReader& StreamingReader::jsonReader() {
   if (use_streaming_) {
     return streaming_reader;
   }
@@ -179,8 +179,7 @@ void sendErrorResponse(httpd_req_t* req, const char* status,
   httpd_resp_set_type(req, "application/json;charset=utf-8");
   applyCustomHeaders(req);
   std::string out;
-  ebus::detail::JsonWriter writer(
-      [&out](std::string_view s) { out.append(s); });
+  lessjson::JsonWriter writer([&out](std::string_view s) { out.append(s); });
   {
     auto scope = writer.objectScope();
     writer.writeField("id", id);
@@ -196,8 +195,7 @@ void sendSuccessResponse(httpd_req_t* req, std::string_view id,
   httpd_resp_set_type(req, "application/json;charset=utf-8");
   applyCustomHeaders(req);
   std::string out;
-  ebus::detail::JsonWriter writer(
-      [&out](std::string_view s) { out.append(s); });
+  lessjson::JsonWriter writer([&out](std::string_view s) { out.append(s); });
   {
     auto scope = writer.objectScope();
     writer.writeField("id", id);
@@ -212,12 +210,12 @@ void applyCustomHeaders(httpd_req_t* req) {
     httpd_resp_set_hdr(req, h.first.c_str(), h.second.c_str());
 }
 
-bool prepareJsonReaderForArray(ebus::detail::JsonReader& reader,
+bool prepareJsonReaderForArray(lessjson::JsonReader& reader,
                                std::string_view expected_array_key,
                                std::string& error_out) {
   auto token = reader.next();
 
-  if (token == ebus::detail::JsonReader::Token::object_start) {
+  if (token == lessjson::JsonReader::Token::object_start) {
     if (reader.findKey(expected_array_key)) {
       token = reader.next();
     } else {
@@ -225,12 +223,12 @@ bool prepareJsonReaderForArray(ebus::detail::JsonReader& reader,
                   std::string(expected_array_key) + "' key.";
       return false;
     }
-  } else if (token != ebus::detail::JsonReader::Token::array_start) {
+  } else if (token != lessjson::JsonReader::Token::array_start) {
     error_out = "JSON root must be an object or a direct array.";
     return false;
   }
 
-  if (token != ebus::detail::JsonReader::Token::array_start) {
+  if (token != lessjson::JsonReader::Token::array_start) {
     error_out = "Expected a JSON array.";
     return false;
   }

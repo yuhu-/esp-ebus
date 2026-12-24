@@ -11,8 +11,8 @@
 
 #include <cerrno>
 #include <cstdio>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <memory>
 #include <string>
 
@@ -222,8 +222,8 @@ esp_err_t UpgradeManager::handleUpload(httpd_req_t* req) {
   return ESP_OK;
 }
 
-void UpgradeManager::fetchStatus(const ebus::JsonChunkVisitor& visitor) {
-  ebus::detail::JsonWriter writer(visitor);
+void UpgradeManager::fetchStatus(const lessjson::JsonChunkVisitor& visitor) {
+  lessjson::JsonWriter writer(visitor);
   auto root = writer.objectScope();
   writer.writeField("ready", true);
   writer.writeField("upgrading", false);
@@ -414,12 +414,12 @@ esp_err_t UpgradeManager::handleHttpUpgrade(httpd_req_t* req) {
     return ESP_OK;
   }
   sr.endOfInput();
-  ebus::detail::JsonReader reader(sr.jsonReader().remaining());
+  lessjson::JsonReader reader(sr.jsonReader().remaining());
 
   std::string url;
   // findKey matches current-level keys: consume the opening brace first
   // (a fresh reader positions depth before it and never matches).
-  if (reader.next() == ebus::detail::JsonReader::Token::object_start &&
+  if (reader.next() == lessjson::JsonReader::Token::object_start &&
       reader.findKey("url")) {
     reader.next();
     url = std::string(reader.value());

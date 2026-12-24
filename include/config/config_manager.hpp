@@ -21,7 +21,7 @@ class ConfigManager {
   static esp_err_t handleSet(httpd_req_t* req);
   static esp_err_t handleReset(httpd_req_t* req);
 
-  static void fetchConfig(const ebus::JsonChunkVisitor& visitor);
+  static void fetchConfig(const lessjson::JsonChunkVisitor& visitor);
 
  private:
   static bool writeConfigJson(std::string_view body, std::string& error);

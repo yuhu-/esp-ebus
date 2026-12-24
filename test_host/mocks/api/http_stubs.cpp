@@ -3,12 +3,15 @@
 // config_manager.cpp references these symbols; the real implementations need
 // a live httpd server.
 
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 
 #include "http_stub_state.hpp"
 #include "network/http.hpp"
 #include "network/http_utils.hpp"
+
+using namespace lessjson;
 
 namespace HostHttpStub {
 namespace {
@@ -59,8 +62,7 @@ void sendErrorResponse(httpd_req_t* req, const char* status,
   httpd_resp_set_status(req, status);
   httpd_resp_set_type(req, "application/json;charset=utf-8");
   std::string body;
-  ebus::detail::JsonWriter writer(
-      [&body](std::string_view chunk) { body.append(chunk); });
+  JsonWriter writer([&body](std::string_view chunk) { body.append(chunk); });
   {
     auto scope = writer.objectScope();
     writer.writeField("id", id);
@@ -76,8 +78,7 @@ void sendSuccessResponse(httpd_req_t* req, std::string_view id,
   httpd_resp_set_status(req, "200 OK");
   httpd_resp_set_type(req, "application/json;charset=utf-8");
   std::string body;
-  ebus::detail::JsonWriter writer(
-      [&body](std::string_view chunk) { body.append(chunk); });
+  JsonWriter writer([&body](std::string_view chunk) { body.append(chunk); });
   {
     auto scope = writer.objectScope();
     writer.writeField("id", id);
@@ -93,7 +94,7 @@ StreamingReader::StreamingReader(httpd_req_t* req) : req_(req) {
   if (req_ == nullptr) return;
   if (req_->content_len > 0) {
     fallback_body_ = req_->body;
-    fallback_reader_ = ebus::detail::JsonReader(fallback_body_);
+    fallback_reader_ = JsonReader(fallback_body_);
     valid_ = !fallback_body_.empty();
   } else {
     valid_ = true;
@@ -106,15 +107,13 @@ bool StreamingReader::feedAll() {
   if (req_ == nullptr) return false;
   if (req_->content_len <= 0) return true;
   fallback_body_ = req_->body;
-  fallback_reader_ = ebus::detail::JsonReader(fallback_body_);
+  fallback_reader_ = JsonReader(fallback_body_);
   valid_ = !fallback_body_.empty();
   return valid_;
 }
 
 void StreamingReader::endOfInput() const {}
 
-ebus::detail::JsonReader& StreamingReader::jsonReader() {
-  return fallback_reader_;
-}
+JsonReader& StreamingReader::jsonReader() { return fallback_reader_; }
 
 }  // namespace HttpUtils

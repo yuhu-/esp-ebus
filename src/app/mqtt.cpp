@@ -6,11 +6,11 @@
 #include <esp_timer.h>
 #include <freertos/task.h>
 
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/priority.hpp>
 #include <ebus/status.hpp>
 #include <functional>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/app_limits.hpp"
 #include "app/command_manager.hpp"
@@ -250,7 +250,7 @@ void Mqtt::publish(const char* topic, uint8_t qos, bool retain,
 
 void Mqtt::publishStream(
     const char* topic, uint8_t qos, bool retain,
-    const std::function<void(const ebus::JsonChunkVisitor&)>& builder,
+    const std::function<void(const lessjson::JsonChunkVisitor&)>& builder,
     bool prefix) {
   std::lock_guard<std::recursive_mutex> lock(mqtt_mutex_);
   if (!enabled_ || client_ == nullptr) return;
@@ -434,8 +434,8 @@ void Mqtt::taskFunc(void* arg) {
         // gauge, signal and bus health. Heavyweight status/resources
         // payloads moved to HTTP pull on purpose (no dual publication).
         self->publishStream(
-            "state", 0, false, [](const ebus::JsonChunkVisitor& v) {
-              ebus::detail::JsonWriter writer(v);
+            "state", 0, false, [](const lessjson::JsonChunkVisitor& v) {
+              lessjson::JsonWriter writer(v);
               auto scope = writer.objectScope();
               writer.writeField(
                   "uptime",
@@ -507,8 +507,8 @@ void Mqtt::taskFunc(void* arg) {
             action.protocol_info.master_view = action.master;
             action.protocol_info.slave_view = action.slave;
             self->publishStream("errors", 0, false,
-                                [&](const ebus::JsonChunkVisitor& v) {
-                                  ebus::detail::JsonWriter writer(v);
+                                [&](const lessjson::JsonChunkVisitor& v) {
+                                  lessjson::JsonWriter writer(v);
                                   action.protocol_info.toJson(writer);
                                 });
             break;
@@ -518,16 +518,16 @@ void Mqtt::taskFunc(void* arg) {
             action.protocol_info.slave_view = action.slave;
             self->publishStream(
                 "telegram/received", 0, false,
-                [&action](const ebus::JsonChunkVisitor& visitor) {
-                  ebus::detail::JsonWriter writer(visitor);
+                [&action](const lessjson::JsonChunkVisitor& visitor) {
+                  lessjson::JsonWriter writer(visitor);
                   Telegram::writeTransaction(writer, action.protocol_info);
                 });
             break;
           }
           case OutgoingActionType::data: {
             self->publishStream("response", 0, false,
-                                [&](const ebus::JsonChunkVisitor& v) {
-                                  ebus::detail::JsonWriter writer(v);
+                                [&](const lessjson::JsonChunkVisitor& v) {
+                                  lessjson::JsonWriter writer(v);
                                   auto scope = writer.objectScope();
                                   writer.writeField("id", action.id);
                                   writer.writeHexField("master", action.master);
@@ -623,8 +623,8 @@ void Mqtt::eventHandler(void* handler_args, esp_event_base_t base,
 
       self->publishStream(
           self->will_topic_.c_str(), 0, true,
-          [](const ebus::JsonChunkVisitor& v) {
-            ebus::detail::JsonWriter writer(v);
+          [](const lessjson::JsonChunkVisitor& v) {
+            lessjson::JsonWriter writer(v);
             auto scope = writer.objectScope();
             writer.writeField("value", "online");
           },
@@ -674,8 +674,8 @@ void Mqtt::eventHandler(void* handler_args, esp_event_base_t base,
         logger.error(err_buf);
       } else if (topic != nullptr) {
         char dbg_buf[160];
-        int n = snprintf(dbg_buf, sizeof(dbg_buf), "[MQTT] %s subscribed",
-                         topic);
+        int n =
+            snprintf(dbg_buf, sizeof(dbg_buf), "[MQTT] %s subscribed", topic);
         if (n > 0 && (size_t)n < sizeof(dbg_buf)) {
           logger.debug(dbg_buf);
         }
@@ -701,20 +701,18 @@ void Mqtt::eventHandler(void* handler_args, esp_event_base_t base,
       logger.debug(dbg_buf);
 
       if (topic_sv == self->request_topic_) {
-        ebus::detail::JsonReader reader(payload);
-        if (reader.next() != ebus::detail::JsonReader::Token::object_start)
-          return;
+        lessjson::JsonReader reader(payload);
+        if (reader.next() != lessjson::JsonReader::Token::object_start) return;
 
         std::string_view id_view;
-        reader.forEachField(
-            [&](std::string_view key, ebus::detail::JsonReader& r) {
-              if (key == "id") {
-                r.next();
-                id_view = r.value();
-                return false;  // Stop iteration
-              }
-              return true;
-            });
+        reader.forEachField([&](std::string_view key, lessjson::JsonReader& r) {
+          if (key == "id") {
+            r.next();
+            id_view = r.value();
+            return false;  // Stop iteration
+          }
+          return true;
+        });
 
         if (id_view.empty()) return;
 
@@ -768,17 +766,15 @@ void Mqtt::eventHandler(void* handler_args, esp_event_base_t base,
 }
 
 void Mqtt::handleTelegram(std::string_view payload) {
-  ebus::detail::JsonReader reader(payload);
+  lessjson::JsonReader reader(payload);
   std::string_view hex;
-  if (reader.next() == ebus::detail::JsonReader::Token::object_start) {
-    reader.forEachField(
-        [&](std::string_view key, ebus::detail::JsonReader& value) {
-          if (key == "hex" &&
-              value.next() == ebus::detail::JsonReader::Token::string) {
-            hex = value.value();
-          }
-          return true;
-        });
+  if (reader.next() == lessjson::JsonReader::Token::object_start) {
+    reader.forEachField([&](std::string_view key, lessjson::JsonReader& value) {
+      if (key == "hex" && value.next() == lessjson::JsonReader::Token::string) {
+        hex = value.value();
+      }
+      return true;
+    });
   }
 
   std::string_view error;
@@ -804,21 +800,21 @@ void Mqtt::handleTelegram(std::string_view payload) {
 
 void Mqtt::publishTelegramFailure(std::string_view reason) {
   publishStream("telegram/received", 0, false,
-                [reason](const ebus::JsonChunkVisitor& visitor) {
-                  ebus::detail::JsonWriter writer(visitor);
+                [reason](const lessjson::JsonChunkVisitor& visitor) {
+                  lessjson::JsonWriter writer(visitor);
                   Telegram::writeFailure(writer, reason);
                 });
 }
 
 void Mqtt::handleRead(std::string_view payload) {
-  ebus::detail::JsonReader reader(payload);
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) return;
+  lessjson::JsonReader reader(payload);
+  if (reader.next() != lessjson::JsonReader::Token::object_start) return;
 
   std::string_view key_view;
 
-  reader.forEachField([&](std::string_view k, ebus::detail::JsonReader& r) {
+  reader.forEachField([&](std::string_view k, lessjson::JsonReader& r) {
     if (k == "key") {
-      if (r.next() == ebus::detail::JsonReader::Token::string) {
+      if (r.next() == lessjson::JsonReader::Token::string) {
         key_view = r.value();
       }
     }
@@ -845,16 +841,16 @@ void Mqtt::handleRead(std::string_view payload) {
 }
 
 void Mqtt::handleWrite(std::string_view payload) {
-  ebus::detail::JsonReader reader(payload);
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) return;
+  lessjson::JsonReader reader(payload);
+  if (reader.next() != lessjson::JsonReader::Token::object_start) return;
 
   std::string_view key_view;
   std::string_view val_view;
   bool has_value = false;
 
-  reader.forEachField([&](std::string_view k, ebus::detail::JsonReader& r) {
+  reader.forEachField([&](std::string_view k, lessjson::JsonReader& r) {
     if (k == "key") {
-      if (r.next() == ebus::detail::JsonReader::Token::string) {
+      if (r.next() == lessjson::JsonReader::Token::string) {
         key_view = r.value();
       }
     } else if (k == "value") {
@@ -871,8 +867,8 @@ void Mqtt::handleWrite(std::string_view payload) {
     const bool fieldless_write = !has_value && command->canWriteWithoutValue();
     if (!has_value && !fieldless_write) {
       publishStream("response", 0, false,
-                    [key_view](const ebus::JsonChunkVisitor& v) {
-                      ebus::detail::JsonWriter writer(v);
+                    [key_view](const lessjson::JsonChunkVisitor& v) {
+                      lessjson::JsonWriter writer(v);
                       auto scope = writer.objectScope();
                       writer.writeField("id", "write");
                       char status_buf[128];
@@ -900,8 +896,8 @@ void Mqtt::handleWrite(std::string_view payload) {
         return;
       }
       publishStream("response", 0, false,
-                    [command, key_view](const ebus::JsonChunkVisitor& v) {
-                      ebus::detail::JsonWriter writer(v);
+                    [command, key_view](const lessjson::JsonChunkVisitor& v) {
+                      lessjson::JsonWriter writer(v);
                       auto scope = writer.objectScope();
                       writer.writeField("id", "write");
                       char status_buf[256];
@@ -915,8 +911,8 @@ void Mqtt::handleWrite(std::string_view payload) {
     } else {
       // Use snprintf for error response
       publishStream("response", 0, false,
-                    [key_view](const ebus::JsonChunkVisitor& v) {
-                      ebus::detail::JsonWriter writer(v);
+                    [key_view](const lessjson::JsonChunkVisitor& v) {
+                      lessjson::JsonWriter writer(v);
                       auto scope = writer.objectScope();
                       writer.writeField("id", "write");
                       char status_buf[128];
@@ -928,8 +924,8 @@ void Mqtt::handleWrite(std::string_view payload) {
     }
   } else {
     publishStream(
-        "response", 0, false, [key_view](const ebus::JsonChunkVisitor& v) {
-          ebus::detail::JsonWriter writer(v);
+        "response", 0, false, [key_view](const lessjson::JsonChunkVisitor& v) {
+          lessjson::JsonWriter writer(v);
           auto scope = writer.objectScope();
           writer.writeField("id", "write");
           char status_buf[128];
@@ -1015,15 +1011,17 @@ void Mqtt::handleValueUpdate(std::string_view key) {
     topic_buf[n] = '\0';
 
     if (payload_mode_ == MqttPayloadMode::plain) {
-      publishStream(topic_buf, 0, false, [&](const ebus::JsonChunkVisitor& v) {
-        v(cmd->getFieldPlain(0));
-      });
+      publishStream(topic_buf, 0, false,
+                    [&](const lessjson::JsonChunkVisitor& v) {
+                      v(cmd->getFieldPlain(0));
+                    });
     } else {
-      publishStream(topic_buf, 0, false, [&](const ebus::JsonChunkVisitor& v) {
-        ebus::detail::JsonWriter writer(v);
-        auto scope = writer.objectScope();
-        cmd->writeValuePayload(writer);
-      });
+      publishStream(topic_buf, 0, false,
+                    [&](const lessjson::JsonChunkVisitor& v) {
+                      lessjson::JsonWriter writer(v);
+                      auto scope = writer.objectScope();
+                      cmd->writeValuePayload(writer);
+                    });
     }
     return;
   }
@@ -1053,13 +1051,14 @@ void Mqtt::handleValueUpdate(std::string_view key) {
           char plain_buf[8];
           snprintf(plain_buf, sizeof(plain_buf), "%u",
                    static_cast<unsigned>(bit_val));
-          publishStream(
-              topic_buf, 0, false,
-              [plain_buf](const ebus::JsonChunkVisitor& v) { v(plain_buf); });
+          publishStream(topic_buf, 0, false,
+                        [plain_buf](const lessjson::JsonChunkVisitor& v) {
+                          v(plain_buf);
+                        });
         } else {
           publishStream(topic_buf, 0, false,
-                        [bit_val](const ebus::JsonChunkVisitor& v) {
-                          ebus::detail::JsonWriter writer(v);
+                        [bit_val](const lessjson::JsonChunkVisitor& v) {
+                          lessjson::JsonWriter writer(v);
                           auto scope = writer.objectScope();
                           writer.writeField("value", bit_val);
                         });
@@ -1082,13 +1081,13 @@ void Mqtt::handleValueUpdate(std::string_view key) {
 
     if (payload_mode_ == MqttPayloadMode::plain) {
       publishStream(topic_buf, 0, false,
-                    [cmd, i](const ebus::JsonChunkVisitor& v) {
+                    [cmd, i](const lessjson::JsonChunkVisitor& v) {
                       v(cmd->getFieldPlain(i));
                     });
     } else {
       publishStream(topic_buf, 0, false,
-                    [cmd, i](const ebus::JsonChunkVisitor& v) {
-                      ebus::detail::JsonWriter writer(v);
+                    [cmd, i](const lessjson::JsonChunkVisitor& v) {
+                      lessjson::JsonWriter writer(v);
                       auto scope = writer.objectScope();
                       writer.appendKey("value");
                       cmd->writeFieldValue(writer, i);
@@ -1100,8 +1099,8 @@ void Mqtt::handleValueUpdate(std::string_view key) {
 void Mqtt::publishResponse(std::string_view id, std::string_view status,
                            size_t bytes) {
   if (!enabled_ || client_ == nullptr) return;
-  publishStream("response", 0, false, [&](const ebus::JsonChunkVisitor& v) {
-    ebus::detail::JsonWriter writer(v);
+  publishStream("response", 0, false, [&](const lessjson::JsonChunkVisitor& v) {
+    lessjson::JsonWriter writer(v);
     auto scope = writer.objectScope();
     writer.writeField("id", id);
     writer.writeField("status", status);
@@ -1109,7 +1108,7 @@ void Mqtt::publishResponse(std::string_view id, std::string_view status,
   });
 }
 
-void appendMqttStatus(ebus::detail::JsonWriter& writer,
+void appendMqttStatus(lessjson::JsonWriter& writer,
                       const AppConfig::Mqtt& mqtt_config) {
   writer.writeField("enabled",
                     Mqtt::instance_ != nullptr && Mqtt::instance_->isEnabled());

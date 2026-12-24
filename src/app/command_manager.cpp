@@ -12,10 +12,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
 #include <ebus/priority.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <limits>
 #ifdef EBUS_COMMANDS_FILE_PATH
 #include <unistd.h>
@@ -253,7 +253,7 @@ int64_t CommandManager::saveCommands() const {
 
   size_t bytes_expected = 0;
   size_t bytes_written = 0;
-  ebus::detail::JsonWriter writer(
+  lessjson::JsonWriter writer(
       [file, &bytes_expected, &bytes_written](std::string_view s) {
         bytes_expected += s.size();
         bytes_written += std::fwrite(s.data(), 1, s.size(), file);
@@ -391,7 +391,7 @@ int64_t CommandManager::wipeCommands() {
 }
 
 void CommandManager::fetchCommands(
-    const ebus::JsonChunkVisitor& visitor) const {
+    const lessjson::JsonChunkVisitor& visitor) const {
   // Per-command locking (see fetchValues): never hold the mutex across
   // socket I/O to slow readers.
   visitor("[");
@@ -413,7 +413,7 @@ void CommandManager::fetchCommands(
                          std::string_view(b->getKey());
                 });
       const Command* c = ordered[i];
-      ebus::detail::JsonWriter writer(
+      lessjson::JsonWriter writer(
           [&frag](std::string_view s) { frag.append(s); });
       auto scope = writer.objectScope();
       writer.writeField("key", c->getKey());
@@ -603,7 +603,8 @@ void CommandManager::handleWriteResult(const ebus::ProtocolInfo& info) {
   }
 }
 
-void CommandManager::fetchValues(const ebus::JsonChunkVisitor& visitor) const {
+void CommandManager::fetchValues(
+    const lessjson::JsonChunkVisitor& visitor) const {
   // Per-command locking: the visitor performs socket I/O, and holding the
   // command mutex across a slow reader stalls the bus threads updating
   // values (stale timer arms, stray QQs). Render each row under a short
@@ -628,7 +629,7 @@ void CommandManager::fetchValues(const ebus::JsonChunkVisitor& visitor) const {
                          std::string_view(b->getKey());
                 });
       const Command* cmd = ordered[i];
-      ebus::detail::JsonWriter writer(
+      lessjson::JsonWriter writer(
           [&frag](std::string_view s) { frag.append(s); });
       const uint32_t age =
           (cmd->getLast() > 0) ? (now - cmd->getLast()) / 1000 : 0;
@@ -817,7 +818,7 @@ void CommandManager::deserializeCommands(FILE* file) {
   static char row_buf[row_buf_size];
   char chunk_buf[chunk_size];
 
-  ebus::detail::JsonReader reader(reader_buf, sizeof(reader_buf));
+  lessjson::JsonReader reader(reader_buf, sizeof(reader_buf));
 
   bool eof = false;
   size_t loaded_count = 0;
@@ -854,16 +855,16 @@ void CommandManager::deserializeCommands(FILE* file) {
   // Expect root array
   while (true) {
     auto t = reader.next();
-    if (t == ebus::detail::JsonReader::Token::need_more_data) {
+    if (t == lessjson::JsonReader::Token::need_more_data) {
       if (!feed_file()) {
         t = reader.next();
-        if (t == ebus::detail::JsonReader::Token::need_more_data) return;
+        if (t == lessjson::JsonReader::Token::need_more_data) return;
       }
       continue;
     }
-    if (t == ebus::detail::JsonReader::Token::array_start) break;
-    if (t == ebus::detail::JsonReader::Token::end ||
-        t == ebus::detail::JsonReader::Token::error)
+    if (t == lessjson::JsonReader::Token::array_start) break;
+    if (t == lessjson::JsonReader::Token::end ||
+        t == lessjson::JsonReader::Token::error)
       return;
   }
 
@@ -893,10 +894,10 @@ void CommandManager::deserializeCommands(FILE* file) {
     std::memcpy(row_buf, row_sv.data(), copy_len);
     row_buf[copy_len] = '\0';
 
-    ebus::detail::JsonReader row_reader(std::string_view(row_buf, copy_len));
+    lessjson::JsonReader row_reader(std::string_view(row_buf, copy_len));
     auto token = row_reader.next();
 
-    if (token == ebus::detail::JsonReader::Token::array_start) {
+    if (token == lessjson::JsonReader::Token::array_start) {
       if (!header_seen) {
         header_seen = true;
         // Legacy detection: the pre-rename schema carries write_type as
@@ -905,8 +906,8 @@ void CommandManager::deserializeCommands(FILE* file) {
         // pre-split schema carries id, the split schema carries pbsb; the
         // nn column is optional (see saveCommands).
         row_reader.reset();
-        if (row_reader.next() == ebus::detail::JsonReader::Token::array_start) {
-          while (row_reader.next() == ebus::detail::JsonReader::Token::string) {
+        if (row_reader.next() == lessjson::JsonReader::Token::array_start) {
+          while (row_reader.next() == lessjson::JsonReader::Token::string) {
             if (row_reader.value() == "read_cmd") {
               legacy_tabular = true;
             } else if (row_reader.value() == "nn") {
@@ -924,8 +925,8 @@ void CommandManager::deserializeCommands(FILE* file) {
       // Pre-extract key to drop any stale field overrides for that key
       // before fromTabular() repopulates the pool.
       row_reader.reset();
-      if (row_reader.next() == ebus::detail::JsonReader::Token::array_start) {
-        if (row_reader.next() == ebus::detail::JsonReader::Token::string) {
+      if (row_reader.next() == lessjson::JsonReader::Token::array_start) {
+        if (row_reader.next() == lessjson::JsonReader::Token::string) {
           uint8_t kid = StringPool::instance().intern(row_reader.value());
           if (kid != 0) removeFieldOverrides(kid);
         }
@@ -938,7 +939,7 @@ void CommandManager::deserializeCommands(FILE* file) {
       } else {
         rows_clean = false;
       }
-    } else if (token == ebus::detail::JsonReader::Token::object_start) {
+    } else if (token == lessjson::JsonReader::Token::object_start) {
       rows_seen = true;
       row_reader.reset();
       bool used_legacy = false;
@@ -949,10 +950,9 @@ void CommandManager::deserializeCommands(FILE* file) {
         // Pre-extract key to drop stale overrides before fromJson()
         // repopulates.
         row_reader.reset();
-        if (row_reader.next() ==
-            ebus::detail::JsonReader::Token::object_start) {
+        if (row_reader.next() == lessjson::JsonReader::Token::object_start) {
           row_reader.findKey("key");
-          if (row_reader.next() == ebus::detail::JsonReader::Token::string) {
+          if (row_reader.next() == lessjson::JsonReader::Token::string) {
             uint8_t kid = StringPool::instance().intern(row_reader.value());
             if (kid != 0) removeFieldOverrides(kid);
           }
@@ -971,7 +971,7 @@ void CommandManager::deserializeCommands(FILE* file) {
                  static_cast<int>(eval_error.length()), eval_error.data());
         logger.error(err_buf);
       }
-    } else if (token == ebus::detail::JsonReader::Token::array_end) {
+    } else if (token == lessjson::JsonReader::Token::array_end) {
       // Terminator of the root array, not an element: rawValue() hands it
       // over as "]" after the last row.
       break;

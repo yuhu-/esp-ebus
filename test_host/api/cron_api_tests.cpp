@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define private public
 #include <catch2/catch_test_macros.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 
 #include "api/cron_api.hpp"
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
+
+using namespace lessjson;
 #undef private
 
 namespace {
@@ -17,7 +20,7 @@ void insertWritableCommand() {
       R"("write_cmd":"50b509040e3300","interval":60,"master":false,)"
       R"("fields":[{"name":"value","profile":"data2b_celsius","position":1,)"
       R"("ha_profile":"sensor_temperature"}]})";
-  ebus::detail::JsonReader command_reader(command_json);
+  JsonReader command_reader(command_json);
   command_manager.insertCommand(Command::fromJson(command_reader));
   REQUIRE(command_manager.findCommand("cron-test") != nullptr);
 }
@@ -27,7 +30,7 @@ void insertFieldlessCommand() {
   const std::string command_json =
       R"({"key":"stop","name":"Ioteststop","write_cmd":"08b5060101",)"
       R"("interval":0,"master":false,"fields":[]})";
-  ebus::detail::JsonReader command_reader(command_json);
+  JsonReader command_reader(command_json);
   command_manager.insertCommand(Command::fromJson(command_reader));
   REQUIRE(command_manager.findCommand("stop") != nullptr);
 }

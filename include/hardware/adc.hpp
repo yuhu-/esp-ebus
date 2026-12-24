@@ -17,8 +17,9 @@ class Adc {
   bool isRunning() const;
   static uint32_t effectivePerChannelSampleRate(uint32_t sample_rate,
                                                 uint32_t channel_mask);
-  bool streamRaw(const ebus::JsonChunkVisitor& visitor, uint32_t sample_rate,
-                 uint32_t samples_per_channel, uint32_t channel_mask) const;
+  bool streamRaw(const lessjson::JsonChunkVisitor& visitor,
+                 uint32_t sample_rate, uint32_t samples_per_channel,
+                 uint32_t channel_mask) const;
 
  private:
   bool startCapture() const;

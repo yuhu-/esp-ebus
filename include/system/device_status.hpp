@@ -41,7 +41,7 @@ class DeviceStatus {
   static SystemMonitor& monitor();
 #endif
 
-  static void fetchStatus(const ebus::JsonChunkVisitor& visitor);
+  static void fetchStatus(const lessjson::JsonChunkVisitor& visitor);
 
  private:
   static const AppConfig* config_;

@@ -176,8 +176,9 @@ uint32_t Adc::effectivePerChannelSampleRate(uint32_t sample_rate,
   return effective_per_channel_rate == 0 ? 1 : effective_per_channel_rate;
 }
 
-bool Adc::streamRaw(const ebus::JsonChunkVisitor& visitor, uint32_t sample_rate,
-                    uint32_t samples_per_channel, uint32_t channel_mask) const {
+bool Adc::streamRaw(const lessjson::JsonChunkVisitor& visitor,
+                    uint32_t sample_rate, uint32_t samples_per_channel,
+                    uint32_t channel_mask) const {
   if (sample_rate < adc_sample_freq_hz_min)
     sample_rate = adc_sample_freq_hz_min;
   if (sample_rate > adc_sample_freq_hz_max)

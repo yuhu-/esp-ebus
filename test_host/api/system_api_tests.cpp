@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define private public
 #include <catch2/catch_test_macros.hpp>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 
 #include "api/system_api.hpp"
 #include "api/system_api_stub_state.hpp"
 #include "app/ebus_test_helpers.hpp"
+
+using namespace lessjson;
 #undef private
 
 TEST_CASE("SystemApi system endpoint serializes firmware and chip details",
@@ -19,7 +21,7 @@ TEST_CASE("SystemApi system endpoint serializes firmware and chip details",
 
   std::string body;
   for (const auto& chunk : req.chunks) body += chunk;
-  REQUIRE(ebus::detail::JsonReader::validate(body));
+  REQUIRE(JsonReader::validate(body));
   REQUIRE(body.find(R"("firmware":{"version":"host-test")") !=
           std::string::npos);
   REQUIRE(body.find(R"("esp_idf_version":"host-test")") != std::string::npos);
@@ -42,7 +44,7 @@ TEST_CASE("SystemApi tasks endpoint serializes thread and cpu arrays",
   REQUIRE(req.content_type == "application/json;charset=utf-8");
   std::string body;
   for (const auto& chunk : req.chunks) body += chunk;
-  REQUIRE(ebus::detail::JsonReader::validate(body));
+  REQUIRE(JsonReader::validate(body));
   REQUIRE(body.find(R"("name":"ebus_bus","stack_size":-1,"stack_free":-1)") !=
           std::string::npos);
   REQUIRE(

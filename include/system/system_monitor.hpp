@@ -62,7 +62,7 @@ class SystemMonitor {
   // shared log ring or serial (250 lines/s evicts session lines).
   // No-op unless EBUS_BUS_TAP=1.
   void tapBusByte(uint64_t boot_us, uint8_t byte);
-  void fetchTap(const ebus::JsonChunkVisitor& visitor,
+  void fetchTap(const lessjson::JsonChunkVisitor& visitor,
                 uint64_t since_wall_ms) const;
 
   size_t getLogQueueSize();

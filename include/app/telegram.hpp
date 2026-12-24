@@ -6,11 +6,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <ebus/callbacks.hpp>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/detail/protocol_limits.hpp>
 #include <ebus/detail/telegram_request.hpp>
 #include <ebus/detail/telegram_transaction.hpp>
 #include <ebus/types.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string_view>
 
 namespace Telegram {
@@ -26,10 +26,10 @@ bool parseHex(std::string_view hex, uint8_t* payload, size_t capacity,
 uint32_t enqueueHex(std::string_view hex, std::string_view& error);
 
 void copyCompletion(Completion& completion, const ebus::ProtocolInfo& info);
-void writeFailure(ebus::detail::JsonWriter& writer, std::string_view reason);
-void writeTransaction(ebus::detail::JsonWriter& writer,
+void writeFailure(lessjson::JsonWriter& writer, std::string_view reason);
+void writeTransaction(lessjson::JsonWriter& writer,
                       const ebus::ProtocolInfo& info);
-void writeTransaction(ebus::detail::JsonWriter& writer,
+void writeTransaction(lessjson::JsonWriter& writer,
                       const Completion& completion);
 
 }  // namespace Telegram

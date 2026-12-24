@@ -2,7 +2,8 @@
 #include <freertos/FreeRTOS.h>
 
 #include <algorithm>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/mqtt.hpp"
 #include "network/captive_dns.hpp"
@@ -15,6 +16,8 @@
 #include "system/esp_ota_manager.hpp"
 #include "system/logger.hpp"
 #include "system/system_monitor.hpp"
+
+using namespace lessjson;
 
 namespace HostSystemApiStub {
 namespace {
@@ -58,10 +61,10 @@ SystemMonitor& DeviceStatus::monitor() {
   return monitor;
 }
 
-void SystemMonitor::fetchTap(const ebus::JsonChunkVisitor& visitor,
+void SystemMonitor::fetchTap(const JsonChunkVisitor& visitor,
                              uint64_t since_wall_ms) const {
   HostSystemApiStub::tap_since_millis = since_wall_ms;
-  ebus::detail::JsonWriter writer(visitor);
+  JsonWriter writer(visitor);
   {
     auto root = writer.objectScope();
     {
@@ -95,38 +98,36 @@ const std::string& getAdapterHwVersionString() {
   return version;
 }
 
-void appendWifiStatus(ebus::detail::JsonWriter& writer) {
+void appendWifiStatus(JsonWriter& writer) {
   writer.writeField("connected", false);
 }
 
-void appendMqttStatus(ebus::detail::JsonWriter& writer,
-                      const AppConfig::Mqtt& mqtt_config) {
+void appendMqttStatus(JsonWriter& writer, const AppConfig::Mqtt& mqtt_config) {
   (void)mqtt_config;
   writer.writeField("connected", false);
 }
 
-void appendSntpStatus(ebus::detail::JsonWriter& writer,
-                      const AppConfig::Sntp& sntp_config) {
+void appendSntpStatus(JsonWriter& writer, const AppConfig::Sntp& sntp_config) {
   (void)sntp_config;
   writer.writeField("enabled", false);
 }
 
-bool HttpUtils::prepareJsonReaderForArray(ebus::detail::JsonReader& reader,
+bool HttpUtils::prepareJsonReaderForArray(JsonReader& reader,
                                           std::string_view expected_array_key,
                                           std::string& error_out) {
   auto token = reader.next();
-  if (token == ebus::detail::JsonReader::Token::object_start) {
+  if (token == JsonReader::Token::object_start) {
     if (!reader.findKey(expected_array_key)) {
       error_out = "JSON object must contain a '" +
                   std::string(expected_array_key) + "' key.";
       return false;
     }
     token = reader.next();
-  } else if (token != ebus::detail::JsonReader::Token::array_start) {
+  } else if (token != JsonReader::Token::array_start) {
     error_out = "JSON root must be an object or a direct array.";
     return false;
   }
-  if (token != ebus::detail::JsonReader::Token::array_start) {
+  if (token != JsonReader::Token::array_start) {
     error_out = "Expected a JSON array.";
     return false;
   }

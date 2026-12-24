@@ -49,7 +49,7 @@ class MqttHA {
         publish;
     std::function<void(
         const char* topic, uint8_t qos, bool retain,
-        const std::function<void(const ebus::JsonChunkVisitor&)>& builder,
+        const std::function<void(const lessjson::JsonChunkVisitor&)>& builder,
         bool prefix)>
         publish_stream;
   };

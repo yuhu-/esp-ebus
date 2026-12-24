@@ -5,8 +5,8 @@
 
 #include <algorithm>
 #include <chrono>
-#include <ebus/detail/json_reader.hpp>
-#include <ebus/detail/json_writer.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <string>
 
 #include "app/telegram.hpp"
@@ -17,27 +17,25 @@ namespace {
 
 std::string makeFailure(std::string_view reason) {
   std::string body;
-  ebus::detail::JsonWriter writer(
+  lessjson::JsonWriter writer(
       [&body](std::string_view chunk) { body.append(chunk); });
   Telegram::writeFailure(writer, reason);
   return body;
 }
 
 bool getHexField(std::string_view body, std::string_view& hex) {
-  ebus::detail::JsonReader reader(body);
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) {
+  lessjson::JsonReader reader(body);
+  if (reader.next() != lessjson::JsonReader::Token::object_start) {
     return false;
   }
   bool found = false;
-  reader.forEachField(
-      [&](std::string_view key, ebus::detail::JsonReader& value) {
-        if (key == "hex" &&
-            value.next() == ebus::detail::JsonReader::Token::string) {
-          hex = value.value();
-          found = true;
-        }
-        return true;
-      });
+  reader.forEachField([&](std::string_view key, lessjson::JsonReader& value) {
+    if (key == "hex" && value.next() == lessjson::JsonReader::Token::string) {
+      hex = value.value();
+      found = true;
+    }
+    return true;
+  });
   return found;
 }
 
@@ -106,7 +104,7 @@ esp_err_t TelegramApi::handleSend(httpd_req_t* req) {
   }
 
   std::string response;
-  ebus::detail::JsonWriter writer(
+  lessjson::JsonWriter writer(
       [&response](std::string_view chunk) { response.append(chunk); });
   Telegram::writeTransaction(writer, completion);
   HttpUtils::sendResponse(req, "200 OK", "application/json;charset=utf-8",

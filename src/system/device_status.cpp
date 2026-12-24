@@ -10,8 +10,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/status.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/app_limits.hpp"
 #include "app/mqtt.hpp"
@@ -50,7 +50,7 @@ const AppConfig& statusConfig() { return DeviceStatus::config(); }
 #endif
 
 struct StatusInfo {
-  static void toJson(ebus::detail::JsonWriter& writer) {
+  static void toJson(lessjson::JsonWriter& writer) {
     auto scope = writer.objectScope();
     writer.writeField("reset_code", DeviceStatus::resetCode());
     writer.writeField("uptime",
@@ -59,7 +59,7 @@ struct StatusInfo {
 };
 
 struct HeapStatus {
-  static void toJson(ebus::detail::JsonWriter& writer) {
+  static void toJson(lessjson::JsonWriter& writer) {
     auto scope = writer.objectScope();
     multi_heap_info_t info;
     heap_caps_get_info(&info, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -73,7 +73,7 @@ struct HeapStatus {
 
 #if !defined(EBUS_INTERNAL)
 struct ArbitrationInfo {
-  static void toJson(ebus::detail::JsonWriter& writer) {
+  static void toJson(lessjson::JsonWriter& writer) {
     auto scope = writer.objectScope();
     writer.writeField("total", static_cast<int>(bus.nbr_arbitrations));
     writer.writeField("restarts1", static_cast<int>(bus.nbr_restarts_1));
@@ -89,7 +89,7 @@ struct ArbitrationInfo {
 #endif
 
 struct FirmwareStatus {
-  void toJson(ebus::detail::JsonWriter& writer) const {
+  void toJson(lessjson::JsonWriter& writer) const {
     auto scope = writer.objectScope();
     writer.writeField("version", AUTO_VERSION);
     writer.writeField("build", __DATE__ " " __TIME__);
@@ -108,7 +108,7 @@ struct FirmwareStatus {
 };
 
 struct ChipStatus {
-  static void toJson(ebus::detail::JsonWriter& writer) {
+  static void toJson(lessjson::JsonWriter& writer) {
     auto scope = writer.objectScope();
     esp_chip_info_t chip_info{};
     esp_chip_info(&chip_info);
@@ -122,7 +122,7 @@ struct ChipStatus {
 
 #if defined(EBUS_INTERNAL)
 struct EbusStatus {
-  static void toJson(ebus::detail::JsonWriter& w) {
+  static void toJson(lessjson::JsonWriter& w) {
     auto obj_scope = w.objectScope();
     w.writeField("pwm", statusConfig().pwm.value);
     w.writeField("ebus_address", statusConfig().bus.address.c_str());
@@ -131,7 +131,7 @@ struct EbusStatus {
 };
 
 struct ScheduleStatus {
-  static void toJson(ebus::detail::JsonWriter& w) {
+  static void toJson(lessjson::JsonWriter& w) {
     auto obj_scope = w.objectScope();
     w.writeField("system_inquiry", statusConfig().bus.system_inquiry);
     w.writeField("system_response", statusConfig().bus.system_response);
@@ -144,14 +144,14 @@ struct ScheduleStatus {
 };
 
 struct HaStatus {
-  static void toJson(ebus::detail::JsonWriter& w) {
+  static void toJson(lessjson::JsonWriter& w) {
     auto obj_scope = w.objectScope();
     w.writeField("enabled", DeviceStatus::mqttHa().isEnabled());
   }
 };
 
 struct SocketsStatus {
-  static void toJson(ebus::detail::JsonWriter& w) {
+  static void toJson(lessjson::JsonWriter& w) {
     auto obj_scope = w.objectScope();
     int detected = 0;
     int connected = 0;
@@ -193,8 +193,8 @@ void DeviceStatus::setMqttHa(MqttHA* mqtt_ha) { mqtt_ha_ = mqtt_ha; }
 MqttHA& DeviceStatus::mqttHa() { return *mqtt_ha_; }
 #endif
 
-void DeviceStatus::fetchStatus(const ebus::JsonChunkVisitor& visitor) {
-  ebus::detail::JsonWriter writer(visitor);
+void DeviceStatus::fetchStatus(const lessjson::JsonChunkVisitor& visitor) {
+  lessjson::JsonWriter writer(visitor);
   auto scope = writer.objectScope();
   writer.writeField("status", StatusInfo{});
   writer.writeField("heap", HeapStatus{});

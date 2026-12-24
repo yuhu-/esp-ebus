@@ -7,6 +7,7 @@
 #include <ebus/detail/telegram_transaction.hpp>
 #include <ebus/priority.hpp>
 #include <ebus/types.hpp>
+#include <lessjson/json_writer.hpp>
 
 #include "app/ebus_accessor.hpp"
 
@@ -40,16 +41,16 @@ void copyCompletion(Completion& completion, const ebus::ProtocolInfo& info) {
   ebus::detail::copyTelegramTransaction(completion, info);
 }
 
-void writeFailure(ebus::detail::JsonWriter& writer, std::string_view reason) {
+void writeFailure(lessjson::JsonWriter& writer, std::string_view reason) {
   ebus::detail::writeTelegramFailure(writer, reason);
 }
 
-void writeTransaction(ebus::detail::JsonWriter& writer,
+void writeTransaction(lessjson::JsonWriter& writer,
                       const ebus::ProtocolInfo& info) {
   ebus::detail::writeTelegramTransaction(writer, info);
 }
 
-void writeTransaction(ebus::detail::JsonWriter& writer,
+void writeTransaction(lessjson::JsonWriter& writer,
                       const Completion& completion) {
   ebus::detail::writeTelegramTransaction(writer, completion);
 }

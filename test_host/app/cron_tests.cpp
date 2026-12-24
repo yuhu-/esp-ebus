@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <catch2/catch_test_macros.hpp>
 #include <ctime>
+#include <lessjson/json_reader.hpp>
 #include <string>
 
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
 #include "app/detail/cron.hpp"
+
+using namespace lessjson;
 
 namespace {
 
@@ -35,7 +38,7 @@ void registerWriteCommand() {
       R"("write_cmd":"50b509040e3300","interval":60,"master":false,)"
       R"("fields":[{"name":"value","profile":"data2b_celsius","position":1,)"
       R"("ha_profile":"sensor_temperature"}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 }
 
@@ -44,7 +47,7 @@ void registerFieldlessWriteCommand() {
   std::string json =
       R"({"key":"stop","name":"Ioteststop","write_cmd":"08b5060101",)"
       R"("interval":0,"master":false,"fields":[]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 }
 
@@ -174,7 +177,7 @@ TEST_CASE("Cron validateRule requires a write command", "[cron]") {
       R"("write_cmd":"","interval":60,"master":true,)"
       R"("fields":[{"name":"value","profile":"uint8","position":1,)"
       R"("ha_profile":"sensor_temperature"}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 
   REQUIRE(app::detail::cron::validateRule(makeRule("* * * * *", "ro"),

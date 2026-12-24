@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <catch2/catch_test_macros.hpp>
 #include <functional>
+#include <lessjson/json_reader.hpp>
 #include <string>
 #include <utility>
 #include <vector>
@@ -8,6 +9,8 @@
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
 #include "app/mqtt_ha.hpp"
+
+using namespace lessjson;
 
 namespace {
 
@@ -30,10 +33,9 @@ struct Recorder {
           {topic != nullptr ? topic : "", payload != nullptr ? payload : ""});
     };
     t.publish_stream =
-        [this](
-            const char* topic, uint8_t qos, bool retain,
-            const std::function<void(const ebus::JsonChunkVisitor&)>& builder,
-            bool prefix) {
+        [this](const char* topic, uint8_t qos, bool retain,
+               const std::function<void(const JsonChunkVisitor&)>& builder,
+               bool prefix) {
           (void)qos;
           (void)retain;
           (void)prefix;
@@ -70,7 +72,7 @@ void registerTempCommand() {
       R"("write_cmd":"","interval":0,"master":true,)"
       R"("fields":[{"name":"storageTemp","profile":"data2b_celsius","position":1,)"
       R"("ha_profile":"sensor_temperature"}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 }
 
@@ -83,7 +85,7 @@ void registerMultiTempCommand() {
       R"("ha_profile":"sensor_temperature"},)"
       R"({"name":"temp02","profile":"data2b_celsius","position":3,)"
       R"("ha_profile":"sensor_temperature"}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 }
 
@@ -197,7 +199,7 @@ TEST_CASE("MqttHA skips fields without HA profile", "[mqttha]") {
       R"("interval":0,"master":true,)"
       R"("fields":[{"name":"value","profile":"uint8","position":1,)"
       R"("ha_profile":""}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 
   MqttHA ha = makeHa(recorder);
@@ -245,7 +247,7 @@ void registerBitsCommand() {
       R"("write_cmd":"","interval":0,"master":false,)"
       R"("fields":[{"name":"hcmode","profile":"uint8","position":1,)"
       R"("ha_profile":"binary_sensor","bits":{"bi":0,"bi_1":1}}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 }
 
@@ -256,7 +258,7 @@ void registerWeekdayCommand() {
       R"("write_cmd":"","interval":0,"master":false,)"
       R"("fields":[{"name":"day","profile":"uint8","position":1,)"
       R"("ha_profile":"select_enum_weekday_mon0"}]})";
-  ebus::detail::JsonReader reader(json);
+  JsonReader reader(json);
   command_manager.insertCommand(Command::fromJson(reader));
 }
 

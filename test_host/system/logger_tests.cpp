@@ -2,10 +2,12 @@
 #include <esp_timer.h>
 
 #include <catch2/catch_test_macros.hpp>
-#include <ebus/detail/json_reader.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 
 #include "system/logger.hpp"
+
+using namespace lessjson;
 
 namespace {
 
@@ -31,7 +33,7 @@ TEST_CASE("Logger ring retains newest entries in chronological order",
   logger.debug("fourth");
 
   const std::string json = fetch(logger);
-  REQUIRE(ebus::detail::JsonReader::validate(json));
+  REQUIRE(JsonReader::validate(json));
   REQUIRE(logger.getRingOverwriteCount() == 1);
   REQUIRE(json.find(R"("message":"first")") == std::string::npos);
   const auto second = json.find(R"("message":"second")");
@@ -57,7 +59,7 @@ TEST_CASE("Logger since filter includes entries at the boundary", "[logger]") {
   logger.info("new");
 
   const std::string json = fetch(logger, 2000);
-  REQUIRE(ebus::detail::JsonReader::validate(json));
+  REQUIRE(JsonReader::validate(json));
   REQUIRE(json.find(R"("message":"old")") == std::string::npos);
   REQUIRE(json.find(R"("message":"boundary")") != std::string::npos);
   REQUIRE(json.find(R"("message":"new")") != std::string::npos);
@@ -74,7 +76,7 @@ TEST_CASE("Logger JSON-escapes text and preserves raw JSON messages",
   logger.error("without ids");
 
   const std::string json = fetch(logger);
-  REQUIRE(ebus::detail::JsonReader::validate(json));
+  REQUIRE(JsonReader::validate(json));
   REQUIRE(json.find(R"("message":"quote \" and slash \\")") !=
           std::string::npos);
   REQUIRE(json.find(R"("message":{"ready":true,"count":2})") !=

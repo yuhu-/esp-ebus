@@ -2,8 +2,8 @@
 #include "config/app_config.hpp"
 
 #include <cstdlib>
-#include <ebus/detail/json_reader.hpp>
 #include <ebus/types.hpp>
+#include <lessjson/json_reader.hpp>
 #include <string>
 #include <string_view>
 
@@ -99,20 +99,20 @@ bool AppConfig::mergeFlatJson(
     std::string_view json,
     std::vector<std::pair<std::string, std::string>>* unknowns,
     std::string* error) {
-  ebus::detail::JsonReader reader(json);
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) {
+  lessjson::JsonReader reader(json);
+  if (reader.next() != lessjson::JsonReader::Token::object_start) {
     return false;
   }
 
   while (true) {
     auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::object_end ||
-        token == ebus::detail::JsonReader::Token::end) {
+    if (token == lessjson::JsonReader::Token::object_end ||
+        token == lessjson::JsonReader::Token::end) {
       break;
     }
-    if (token != ebus::detail::JsonReader::Token::key) continue;
+    if (token != lessjson::JsonReader::Token::key) continue;
     std::string key(reader.value());
-    if (reader.next() != ebus::detail::JsonReader::Token::string) {
+    if (reader.next() != lessjson::JsonReader::Token::string) {
       return false;
     }
     std::string_view value = reader.value();

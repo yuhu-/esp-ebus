@@ -8,8 +8,9 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
-#include <ebus/detail/json_writer.hpp>
 #include <ebus/utils.hpp>
+#include <lessjson/json_reader.hpp>
+#include <lessjson/json_writer.hpp>
 #include <limits>
 #include <regex>
 
@@ -52,7 +53,7 @@ bool isIgnFieldName(std::string_view name) {
 // 0x1f in bit-index order) into out_id; leaves out_id untouched and
 // returns false on malformed maps (non-dense indices, >8 bits, bad
 // types) — load paths keep the field as a plain byte in that case.
-bool parseBitsMap(ebus::detail::JsonReader& reader, uint8_t& out_id) {
+bool parseBitsMap(lessjson::JsonReader& reader, uint8_t& out_id) {
   struct Entry {
     uint8_t idx;
     std::string_view name;
@@ -61,9 +62,9 @@ bool parseBitsMap(ebus::detail::JsonReader& reader, uint8_t& out_id) {
   size_t count = 0;
   bool bad = false;
   reader.forEachField(
-      [&](std::string_view key, ebus::detail::JsonReader& br) -> bool {
+      [&](std::string_view key, lessjson::JsonReader& br) -> bool {
         auto token = br.next();
-        if (token != ebus::detail::JsonReader::Token::number || count >= 8) {
+        if (token != lessjson::JsonReader::Token::number || count >= 8) {
           bad = true;
           return false;
         }
@@ -479,7 +480,7 @@ bool Command::getFieldByteValue(size_t i, uint8_t& out) const {
   return true;
 }
 
-bool Command::writeFieldBits(ebus::detail::JsonWriter& writer, size_t i) const {
+bool Command::writeFieldBits(lessjson::JsonWriter& writer, size_t i) const {
   const size_t n = getFieldBitCount(i);
   if (n == 0) return false;
   uint8_t byte = 0;
@@ -504,8 +505,7 @@ bool Command::matches(ebus::ByteView master_view) const {
   return ebus::matches(master_view, ebus::ByteView(buf, len), 1);
 }
 
-void Command::writeFieldValue(ebus::detail::JsonWriter& writer,
-                              size_t i) const {
+void Command::writeFieldValue(lessjson::JsonWriter& writer, size_t i) const {
   if (i >= fields_.size()) {
     writer.writeRaw("null");
     return;
@@ -547,7 +547,7 @@ void Command::writeFieldValue(ebus::detail::JsonWriter& writer,
   }
 }
 
-bool Command::writeFieldText(ebus::detail::JsonWriter& writer, size_t i) const {
+bool Command::writeFieldText(lessjson::JsonWriter& writer, size_t i) const {
   if (i >= fields_.size()) return false;
   const HAProfile* hp = getFieldHAProfile(i);
   if (hp == nullptr || hp->key_value_count == 0) return false;
@@ -569,7 +569,7 @@ bool Command::writeFieldText(ebus::detail::JsonWriter& writer, size_t i) const {
   return false;
 }
 
-void Command::writeValuePayload(ebus::detail::JsonWriter& writer) const {
+void Command::writeValuePayload(lessjson::JsonWriter& writer) const {
   for (size_t i = 0; i < fields_.size(); ++i) {
     if (hasFieldBits(i)) {
       // Payload-time expansion: one key per bit, no whole-byte key.
@@ -586,7 +586,7 @@ void Command::writeValuePayload(ebus::detail::JsonWriter& writer) const {
 
 std::string Command::getFieldPlain(size_t i) const {
   std::string json;
-  ebus::detail::JsonWriter writer([&json](std::string_view s) { json += s; });
+  lessjson::JsonWriter writer([&json](std::string_view s) { json += s; });
   writeFieldValue(writer, i);
   writer.flush();
   if (json.size() < 2 || json.front() != '"' || json.back() != '"') {
@@ -601,7 +601,7 @@ std::string Command::getFieldPlain(size_t i) const {
   return out;
 }
 
-void Command::getValueJson(ebus::detail::JsonWriter& writer) const {
+void Command::getValueJson(lessjson::JsonWriter& writer) const {
   if (fields_.empty()) {
     writer.writeRaw("null");
     return;
@@ -620,8 +620,8 @@ ebus::Sequence Command::getVectorFromJson(std::string_view json) const {
   // consume the value and rawValue would return the delimiter).
   // findKey matches current-level keys, so consume the opening brace
   // first (a fresh reader positions depth before it and never matches).
-  ebus::detail::JsonReader reader(json);
-  if (reader.next() == ebus::detail::JsonReader::Token::object_start) {
+  lessjson::JsonReader reader(json);
+  if (reader.next() == lessjson::JsonReader::Token::object_start) {
     if (reader.findKey("value")) {
       return getVectorFromValue(reader.rawValue());
     }
@@ -667,18 +667,18 @@ ebus::Sequence Command::getVectorFromObject(
   Provided provided[command_types::max_fields];
   size_t provided_count = 0;
 
-  ebus::detail::JsonReader reader(object_json);
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) {
+  lessjson::JsonReader reader(object_json);
+  if (reader.next() != lessjson::JsonReader::Token::object_start) {
     return {};
   }
   bool closed = false;
   while (true) {
     auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::object_end) {
+    if (token == lessjson::JsonReader::Token::object_end) {
       closed = true;
       break;
     }
-    if (token != ebus::detail::JsonReader::Token::key) return {};
+    if (token != lessjson::JsonReader::Token::key) return {};
     std::string_view key = reader.value();
     std::string_view raw = reader.rawValue();
     if (raw.empty() || provided_count >= command_types::max_fields) {
@@ -778,7 +778,7 @@ ebus::Sequence Command::encodeFieldRaw(std::string_view raw,
   if (ebus::isNumeric(dt)) {
     // Strict parse: lenient toNum turns garbage into 0 (or a prefix),
     // which then passes range checks and gets written silently.
-    auto parsed = ebus::toNumStrict<double>(raw);
+    auto parsed = lessjson::toNumStrict<double>(raw);
     if (!parsed) return {};
     double val = *parsed;
     float min_v = getFieldMin(field_idx);
@@ -905,10 +905,10 @@ size_t Command::writeLogMessage(char* buf, size_t len) const {
     if (decoded && !ebus::isNull(*decoded)) {
       append_str(" -> ");
       if (ebus::isNumeric(getFieldDatatype(i))) {
-        p = ebus::formatFloat(
+        p = lessjson::formatFloat(
             ebus::asFloat(*decoded) / getFieldDivider(i), getFieldDigits(i), p,
-            end_buf - p, ebus::detail::FormattingLimits::float_lower_threshold,
-            ebus::detail::FormattingLimits::float_upper_threshold);
+            end_buf - p, lessjson::FormattingLimits::float_lower_threshold,
+            lessjson::FormattingLimits::float_upper_threshold);
       } else {
         append_str(ebus::asString(*decoded));
       }
@@ -926,9 +926,9 @@ size_t Command::writeLogMessage(char* buf, size_t len) const {
   return static_cast<size_t>(p - buf);
 }
 
-Command Command::fromJson(ebus::detail::JsonReader& reader) {
+Command Command::fromJson(lessjson::JsonReader& reader) {
   Command command;
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) {
+  if (reader.next() != lessjson::JsonReader::Token::object_start) {
     logger.error("Command: fromJson failed - expected object_start");
     return command;
   }
@@ -954,7 +954,7 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
   bool have_split_id = false;
   bool have_split_wid = false;
 
-  reader.forEachField([&](std::string_view key, ebus::detail::JsonReader& r) {
+  reader.forEachField([&](std::string_view key, lessjson::JsonReader& r) {
     auto token = r.next();
     if (key == "key")
       command.key_id_ = StringPool::instance().intern(r.value());
@@ -969,7 +969,7 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
       size_t hex_len = ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf));
       command.setLegacyWriteCmd(ebus::ByteView(hex_buf, hex_len));
     } else if (key == "write_encoding" || key == "write_type")
-      command.write_encoding_ = token == ebus::detail::JsonReader::Token::string
+      command.write_encoding_ = token == lessjson::JsonReader::Token::string
                                     ? parseWriteEncoding(r.value())
                                     : command_types::Encoding::invalid;
     else if (key == "zz") {
@@ -1008,18 +1008,17 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
     else if (key == "master")
       command.master_ = r.asBool();
     else if (key == "fields") {
-      if (token == ebus::detail::JsonReader::Token::array_start) {
+      if (token == lessjson::JsonReader::Token::array_start) {
         while (true) {
           auto field_token = r.next();
-          if (field_token == ebus::detail::JsonReader::Token::array_end ||
-              field_token == ebus::detail::JsonReader::Token::end ||
-              field_token == ebus::detail::JsonReader::Token::error)
+          if (field_token == lessjson::JsonReader::Token::array_end ||
+              field_token == lessjson::JsonReader::Token::end ||
+              field_token == lessjson::JsonReader::Token::error)
             break;
-          if (field_token != ebus::detail::JsonReader::Token::object_start)
-            break;
+          if (field_token != lessjson::JsonReader::Token::object_start) break;
           command_types::FieldRef field;
           r.forEachField([&](std::string_view fkey,
-                             ebus::detail::JsonReader& fr) -> bool {
+                             lessjson::JsonReader& fr) -> bool {
             const auto tok = fr.next();
             if (fkey == "name")
               field.name_id = StringPool::instance().intern(fr.value());
@@ -1035,11 +1034,11 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
               const HAProfile* p = findHAProfile(fr.value());
               field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
             } else if (fkey == "bits") {
-              if (tok == ebus::detail::JsonReader::Token::object_start)
+              if (tok == lessjson::JsonReader::Token::object_start)
                 parseBitsMap(fr, field.bits_str_id);
             } else if (fkey == "const") {
               field.const_present = true;
-              if (tok == ebus::detail::JsonReader::Token::string)
+              if (tok == lessjson::JsonReader::Token::string)
                 field.const_str_id = StringPool::instance().intern(fr.value());
             } else if (fkey == "raw")
               field.raw = fr.asBool();
@@ -1085,11 +1084,10 @@ Command Command::fromJson(ebus::detail::JsonReader& reader) {
   return command;
 }
 
-Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
+Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                              bool has_nn, bool split) {
   Command command;
-  if (reader.next() != ebus::detail::JsonReader::Token::array_start)
-    return command;
+  if (reader.next() != lessjson::JsonReader::Token::array_start) return command;
 
   // Column layout mirrors the saveCommands header: legacy rows carry the
   // wire hex (read_cmd/write_cmd), compact rows carry zz/id/[nn]/wid, split
@@ -1149,9 +1147,9 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
   int index = 0;
   while (true) {
     auto token = reader.next();
-    if (token == ebus::detail::JsonReader::Token::array_end ||
-        token == ebus::detail::JsonReader::Token::end ||
-        token == ebus::detail::JsonReader::Token::error)
+    if (token == lessjson::JsonReader::Token::array_end ||
+        token == lessjson::JsonReader::Token::end ||
+        token == lessjson::JsonReader::Token::error)
       break;
 
     const int col = (static_cast<size_t>(index) < col_count)
@@ -1235,17 +1233,17 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
         command.master_ = reader.asBool();
         break;
       case fields: {
-        if (token == ebus::detail::JsonReader::Token::array_start) {
+        if (token == lessjson::JsonReader::Token::array_start) {
           while (true) {
             auto ft = reader.next();
-            if (ft == ebus::detail::JsonReader::Token::array_end ||
-                ft == ebus::detail::JsonReader::Token::end ||
-                ft == ebus::detail::JsonReader::Token::error)
+            if (ft == lessjson::JsonReader::Token::array_end ||
+                ft == lessjson::JsonReader::Token::end ||
+                ft == lessjson::JsonReader::Token::error)
               break;
-            if (ft != ebus::detail::JsonReader::Token::object_start) break;
+            if (ft != lessjson::JsonReader::Token::object_start) break;
             command_types::FieldRef field;
             reader.forEachField([&](std::string_view fkey,
-                                    ebus::detail::JsonReader& fr) {
+                                    lessjson::JsonReader& fr) {
               const auto tok = fr.next();
               if (fkey == "name")
                 field.name_id = StringPool::instance().intern(fr.value());
@@ -1258,7 +1256,7 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
                 const HAProfile* p = findHAProfile(fr.value());
                 field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
               } else if (fkey == "bits") {
-                if (tok == ebus::detail::JsonReader::Token::object_start)
+                if (tok == lessjson::JsonReader::Token::object_start)
                   parseBitsMap(fr, field.bits_str_id);
               } else if (fkey == "raw")
                 field.raw = fr.asBool();
@@ -1272,21 +1270,21 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
             });
             command.fields_.push_back(field);
           }
-        } else if (token == ebus::detail::JsonReader::Token::string) {
+        } else if (token == lessjson::JsonReader::Token::string) {
           std::string_view fields_json = reader.value();
           if (!fields_json.empty()) {
-            ebus::detail::JsonReader fr(fields_json);
-            if (fr.next() == ebus::detail::JsonReader::Token::array_start) {
+            lessjson::JsonReader fr(fields_json);
+            if (fr.next() == lessjson::JsonReader::Token::array_start) {
               while (true) {
                 auto ft = fr.next();
-                if (ft == ebus::detail::JsonReader::Token::array_end ||
-                    ft == ebus::detail::JsonReader::Token::end ||
-                    ft == ebus::detail::JsonReader::Token::error)
+                if (ft == lessjson::JsonReader::Token::array_end ||
+                    ft == lessjson::JsonReader::Token::end ||
+                    ft == lessjson::JsonReader::Token::error)
                   break;
-                if (ft != ebus::detail::JsonReader::Token::object_start) break;
+                if (ft != lessjson::JsonReader::Token::object_start) break;
                 command_types::FieldRef field;
                 fr.forEachField([&](std::string_view fkey,
-                                    ebus::detail::JsonReader& fr_inner) {
+                                    lessjson::JsonReader& fr_inner) {
                   const auto tok = fr_inner.next();
                   if (fkey == "name")
                     field.name_id =
@@ -1304,7 +1302,7 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
                     const HAProfile* p = findHAProfile(fr_inner.value());
                     field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
                   } else if (fkey == "bits") {
-                    if (tok == ebus::detail::JsonReader::Token::object_start)
+                    if (tok == lessjson::JsonReader::Token::object_start)
                       parseBitsMap(fr_inner, field.bits_str_id);
                   } else if (fkey == "raw")
                     field.raw = fr_inner.asBool();
@@ -1327,10 +1325,9 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
       case -1:
         // Trailing write_encoding column: schema's last column, after fields.
         if (index == static_cast<int>(col_count)) {
-          command.write_encoding_ =
-              token == ebus::detail::JsonReader::Token::string
-                  ? parseWriteEncoding(reader.value())
-                  : command_types::Encoding::invalid;
+          command.write_encoding_ = token == lessjson::JsonReader::Token::string
+                                        ? parseWriteEncoding(reader.value())
+                                        : command_types::Encoding::invalid;
         } else {
           reader.skipComposite(token);
         }
@@ -1365,9 +1362,9 @@ Command Command::fromTabular(ebus::detail::JsonReader& reader, bool legacy,
 // Static buffer for error messages - avoids heap allocation
 static char command_eval_error_buf[512] = {};
 
-std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
+std::string_view Command::evaluate(lessjson::JsonReader& reader,
                                    bool allow_legacy, bool* used_legacy) {
-  if (reader.next() != ebus::detail::JsonReader::Token::object_start) {
+  if (reader.next() != lessjson::JsonReader::Token::object_start) {
     snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
              "Record root is not a JSON object");
     return command_eval_error_buf;
@@ -1381,18 +1378,18 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
   } met;
 
   const char* error = nullptr;
-  reader.forEachField([&](std::string_view key, ebus::detail::JsonReader& r) {
+  reader.forEachField([&](std::string_view key, lessjson::JsonReader& r) {
     auto token = r.next();
     if (error) return true;  // Already have an error
     if (key == "key") {
-      met.key = (token == ebus::detail::JsonReader::Token::string);
+      met.key = (token == lessjson::JsonReader::Token::string);
       if (!met.key) {
         snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                  "Invalid type for field: key");
         error = command_eval_error_buf;
       }
     } else if (key == "name") {
-      met.name = (token == ebus::detail::JsonReader::Token::string);
+      met.name = (token == lessjson::JsonReader::Token::string);
       if (!met.name) {
         snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                  "Invalid type for field: name");
@@ -1407,7 +1404,7 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
       if (key == "wpbsb" || key == "wdx") met.wid = true;
       if ((key == "read_cmd" || key == "write_cmd") && used_legacy)
         *used_legacy = true;
-      if (token == ebus::detail::JsonReader::Token::string) {
+      if (token == lessjson::JsonReader::Token::string) {
         std::string_view hex = r.value();
         // Character counts: zz/nn = 1 byte; pbsb/wpbsb = 2 bytes (or
         // empty); dx/wdx = 0..4 bytes; read_cmd/write_cmd = 4..8 wire
@@ -1479,7 +1476,7 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
         if (key == "id") met.id = true;
         if (key == "wid") met.wid = true;
         if (used_legacy) *used_legacy = true;
-        if (token == ebus::detail::JsonReader::Token::string) {
+        if (token == lessjson::JsonReader::Token::string) {
           std::string_view hex = r.value();
           // Retired keys: id/wid = 2..6 bytes (or empty, one side absent).
           size_t min_chars = 4, max_chars = 12;
@@ -1508,7 +1505,7 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
         }
       }
     } else if (key == "write_encoding") {
-      if (token != ebus::detail::JsonReader::Token::string ||
+      if (token != lessjson::JsonReader::Token::string ||
           parseWriteEncoding(r.value()) == command_types::Encoding::invalid) {
         error = "unknown write_encoding";
       }
@@ -1519,29 +1516,29 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
         error = command_eval_error_buf;
       } else {
         if (used_legacy) *used_legacy = true;
-        if (token != ebus::detail::JsonReader::Token::string ||
+        if (token != lessjson::JsonReader::Token::string ||
             parseWriteEncoding(r.value()) == command_types::Encoding::invalid) {
           error = "unknown write_encoding";
         }
       }
     } else if (key == "interval") {
-      if (token != ebus::detail::JsonReader::Token::number) {
+      if (token != lessjson::JsonReader::Token::number) {
         snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                  "Invalid type for field: interval");
         error = command_eval_error_buf;
       }
     } else if (key == "fields") {
-      met.fields = (token == ebus::detail::JsonReader::Token::array_start);
-      if (token == ebus::detail::JsonReader::Token::array_start) {
+      met.fields = (token == lessjson::JsonReader::Token::array_start);
+      if (token == lessjson::JsonReader::Token::array_start) {
         int field_index = 0;
         while (true) {
           auto ft = r.next();
           if (error) break;
-          if (ft == ebus::detail::JsonReader::Token::array_end ||
-              ft == ebus::detail::JsonReader::Token::end ||
-              ft == ebus::detail::JsonReader::Token::error)
+          if (ft == lessjson::JsonReader::Token::array_end ||
+              ft == lessjson::JsonReader::Token::end ||
+              ft == lessjson::JsonReader::Token::error)
             break;
-          if (ft != ebus::detail::JsonReader::Token::object_start) {
+          if (ft != lessjson::JsonReader::Token::object_start) {
             snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                      "Expected object in fields array at index %d",
                      field_index);
@@ -1560,19 +1557,18 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
           bool has_name = false, has_profile = false, has_position = false;
           char field_name_buf[64] = {};
           size_t field_name_len = 0;
-          r.forEachField([&](std::string_view fkey,
-                             ebus::detail::JsonReader& fr) {
+          r.forEachField([&](std::string_view fkey, lessjson::JsonReader& fr) {
             auto ftoken = fr.next();
             if (error) return false;
             if (fkey == "name") {
-              has_name = (ftoken == ebus::detail::JsonReader::Token::string);
+              has_name = (ftoken == lessjson::JsonReader::Token::string);
               if (has_name) {
                 field_name_len =
                     std::min(fr.value().size(), sizeof(field_name_buf) - 1);
                 std::memcpy(field_name_buf, fr.value().data(), field_name_len);
               }
             } else if (fkey == "profile") {
-              has_profile = (ftoken == ebus::detail::JsonReader::Token::string);
+              has_profile = (ftoken == lessjson::JsonReader::Token::string);
               if (has_profile && findDataProfile(fr.value()) == nullptr) {
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Unknown data profile: %.*s",
@@ -1581,22 +1577,21 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
                 error = command_eval_error_buf;
               }
             } else if (fkey == "position")
-              has_position =
-                  (ftoken == ebus::detail::JsonReader::Token::number);
+              has_position = (ftoken == lessjson::JsonReader::Token::number);
             else if (fkey == "master") {
-              if (ftoken != ebus::detail::JsonReader::Token::boolean) {
+              if (ftoken != lessjson::JsonReader::Token::boolean) {
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Invalid type for field: master");
                 error = command_eval_error_buf;
               }
             } else if (fkey == "ha_profile") {
-              if (ftoken != ebus::detail::JsonReader::Token::string) {
+              if (ftoken != lessjson::JsonReader::Token::string) {
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Invalid type for field: ha_profile");
                 error = command_eval_error_buf;
               }
             } else if (fkey == "bits") {
-              if (ftoken != ebus::detail::JsonReader::Token::object_start) {
+              if (ftoken != lessjson::JsonReader::Token::object_start) {
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Invalid type for field: bits");
                 error = command_eval_error_buf;
@@ -1614,14 +1609,14 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
                 }
               }
             } else if (fkey == "raw") {
-              if (ftoken != ebus::detail::JsonReader::Token::boolean) {
+              if (ftoken != lessjson::JsonReader::Token::boolean) {
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Invalid type for field: raw");
                 error = command_eval_error_buf;
               }
             } else if (fkey == "const") {
               // Fixed wire bytes as hex (max 16 data bytes).
-              bool const_ok = ftoken == ebus::detail::JsonReader::Token::string;
+              bool const_ok = ftoken == lessjson::JsonReader::Token::string;
               if (const_ok) {
                 auto chex = fr.value();
                 const_ok = !chex.empty() && chex.size() <= 32 &&
@@ -1655,7 +1650,7 @@ std::string_view Command::evaluate(ebus::detail::JsonReader& reader,
           }
           field_index++;
         }
-      } else if (token != ebus::detail::JsonReader::Token::end) {
+      } else if (token != lessjson::JsonReader::Token::end) {
         snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                  "Invalid type for field: fields");
         error = command_eval_error_buf;

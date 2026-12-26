@@ -15,6 +15,7 @@
 #include "app/command.hpp"
 #include "app/command_manager.hpp"
 #include "app/ebus_test_helpers.hpp"
+#include "app/field_arena.hpp"
 
 using namespace ebus::detail;
 using namespace lessjson;
@@ -48,6 +49,27 @@ Command makeCommandMultiField(const std::string& key, const std::string& name,
       field1_ha + R"("},{"name":"field2","profile":")" + field2_profile +
       R"(","position":)" + std::to_string(field2_pos) + R"(,"ha_profile":")" +
       field2_ha + R"("}]})";
+  JsonReader reader(json);
+  return Command::fromJson(reader);
+}
+
+// Max-field command (command_types::max_fields rows) whose field names
+// are shared across calls: only the unique key enters StringPool, so
+// the FieldArena - not the string pool - is the binding constraint in
+// the overflow test below.
+Command makeMaxFieldCommand(const std::string& key) {
+  std::string fields = "[";
+  for (size_t i = 0; i < command_types::max_fields; ++i) {
+    if (i != 0) fields += ",";
+    fields += R"({"name":"f)" + std::to_string(i) +
+              R"(","profile":"uint8","position":)" + std::to_string(i + 1) +
+              R"(,"ha_profile":"sensor_temperature"})";
+  }
+  fields += "]";
+  std::string json = R"({"key":")" + key +
+                     R"(","name":"Max","read_cmd":"fe070009","write_cmd":"",)"
+                     R"("interval":60,"master":true,"fields":)" +
+                     fields + "}";
   JsonReader reader(json);
   return Command::fromJson(reader);
 }
@@ -1120,4 +1142,99 @@ TEST_CASE("CommandManager rejects commands when the string pool is full",
   }
   REQUIRE(command_manager.getCommandCount() == 0);
   REQUIRE(StringPool::instance().count() == 0);
+}
+
+TEST_CASE("CommandManager removal reclaims FieldArena slots",
+          "[CommandManager]") {
+  command_manager.wipeCommands();
+  REQUIRE(FieldArena::instance().count() == 0);
+
+  // Parse-then-insert without an intervening sweep, exactly like the
+  // production callers (insertCommand(Command::fromJson(...))).
+  Command cmd1 = makeCommand("01", "First", true, true, 1, "uint8", "fe070009");
+  REQUIRE(command_manager.insertCommand(cmd1));
+  Command cmd2 =
+      makeCommand("02", "Second", true, true, 1, "uint8", "fe070009");
+  REQUIRE(command_manager.insertCommand(cmd2));
+  REQUIRE(FieldArena::instance().count() == 2);
+
+  // removeCommand() sweeps: the removed row's slot is unmarked and
+  // reclaimed while the surviving command keeps its field.
+  command_manager.removeCommand("01");
+  REQUIRE(FieldArena::instance().count() == 1);
+  Command* survivor = command_manager.findCommand("02");
+  REQUIRE(survivor != nullptr);
+  REQUIRE(survivor->getFieldCount() == 1);
+  REQUIRE(survivor->getFieldName(0) == std::string_view("value"));
+
+  command_manager.removeAll();
+  REQUIRE(FieldArena::instance().count() == 0);
+}
+
+TEST_CASE("CommandManager replace reclaims the replaced field row",
+          "[CommandManager]") {
+  command_manager.wipeCommands();
+  REQUIRE(FieldArena::instance().count() == 0);
+
+  Command single = makeCommand("01", "One", true, true, 1, "uint8", "fe070009");
+  REQUIRE(command_manager.insertCommand(single));
+  REQUIRE(FieldArena::instance().count() == 1);
+
+  // Parsing the replacement reserves its two-slot row on top of the
+  // stored one-slot row before insertCommand() runs: three live slots
+  // transiently.
+  Command multi = makeCommandMultiField("01", "Multi", true, "fe070009", true,
+                                        "uint8", 1, "", "uint8", 2, "");
+  REQUIRE(FieldArena::instance().count() == 3);
+
+  REQUIRE(command_manager.insertCommand(multi));
+  // The one-slot row of the replaced command is gone; only the
+  // replacement's two slots remain.
+  REQUIRE(FieldArena::instance().count() == 2);
+  Command* found = command_manager.findCommand("01");
+  REQUIRE(found != nullptr);
+  REQUIRE(found->getFieldCount() == 2);
+  REQUIRE(found->getFieldName(1) == std::string_view("field2"));
+}
+
+TEST_CASE("CommandManager rejects commands when the field arena is full",
+          "[CommandManager]") {
+  command_manager.wipeCommands();
+  REQUIRE(FieldArena::instance().count() == 0);
+
+  // Max-field commands reserve command_types::max_fields slots each
+  // against the arena capacity; 60 attempts exceed512 slots while
+  // COMMAND_CAPACITY and the string pool still have room, so only the
+  // arena can reject.
+  size_t inserted = 0;
+  bool rejected = false;
+  for (int i = 0; i < 60 && !rejected; ++i) {
+    Command cmd = makeMaxFieldCommand("k" + std::to_string(i));
+    if (command_manager.insertCommand(cmd)) {
+      inserted++;
+    } else {
+      rejected = true;
+    }
+  }
+  REQUIRE(rejected);
+  REQUIRE(inserted > 0);
+  REQUIRE(FieldArena::instance().count() ==
+          inserted * command_types::max_fields);
+
+  // Still exhausted for a max-size row: it must be refused instead of
+  // stored with a truncated field row.
+  REQUIRE_FALSE(command_manager.insertCommand(makeMaxFieldCommand("late")));
+  REQUIRE(command_manager.getCommandCount() == inserted);
+
+  // The tail slots left by the failed run still fit a single-field row.
+  REQUIRE(command_manager.insertCommand(
+      makeCommand("late1", "Late", true, true, 1, "uint8", "fe070009")));
+  REQUIRE(command_manager.getCommandCount() == inserted + 1);
+
+  // Wipe frees every slot and service continues.
+  command_manager.removeAll();
+  REQUIRE(FieldArena::instance().count() == 0);
+  REQUIRE(command_manager.insertCommand(
+      makeCommand("ok", "Ok", true, true, 1, "uint8", "fe070009")));
+  REQUIRE(command_manager.getCommandCount() == 1);
 }

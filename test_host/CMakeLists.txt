@@ -102,6 +102,7 @@ add_library(app_test_support STATIC
     ${PROJECT_ROOT}/src/app/cron.cpp
     ${PROJECT_ROOT}/src/app/data_profile.cpp
     ${PROJECT_ROOT}/src/app/ebus_accessor.cpp
+    ${PROJECT_ROOT}/src/app/field_arena.cpp
     ${PROJECT_ROOT}/src/app/ha_profile.cpp
     ${PROJECT_ROOT}/src/app/mqtt_ha.cpp
     ${PROJECT_ROOT}/src/app/telegram.cpp
@@ -161,6 +162,7 @@ add_executable(app_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/app/command_manager_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/app/cron_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/app/data_profile_tests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/field_arena_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/app/ha_profile_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/app/mqtt_error_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/app/mqtt_ha_tests.cpp

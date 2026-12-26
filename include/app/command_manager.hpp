@@ -112,9 +112,10 @@ class CommandManager {
 
   void deserializeCommands(FILE* file);
 
-  // Reclaims StringPool strings no longer owned by any command (after a
-  // removal, a rejected insert, or a replaced command). Derives marks
-  // from commands_ plus the field overrides, so shared strings survive.
+  // Reclaims StringPool strings and FieldArena slots no longer owned by
+  // any command (after a removal, a rejected insert, or a replaced
+  // command). Derives marks from commands_ plus the field overrides, so
+  // shared strings and live field rows survive.
   void sweepStringPool();
 };
 

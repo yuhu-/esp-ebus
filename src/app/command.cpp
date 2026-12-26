@@ -16,6 +16,7 @@
 
 #include "app/command_manager.hpp"
 #include "app/data_profile.hpp"
+#include "app/field_arena.hpp"
 #include "app/ha_profile.hpp"
 #include "system/logger.hpp"
 
@@ -175,7 +176,7 @@ ebus::ByteView Command::getNn() const {
 bool Command::hasWriteCmd() const { return wid_len_ != 0; }
 
 bool Command::canWriteWithoutValue() const {
-  return fields_.empty() && hasWriteCmd() &&
+  return fields().empty() && hasWriteCmd() &&
          write_encoding_ == command_types::Encoding::simple;
 }
 
@@ -270,22 +271,20 @@ const uint16_t& Command::getInterval() const { return interval_; }
 
 bool Command::getMaster() const { return master_; }
 
-const command_types::FieldVector& Command::getFields() const { return fields_; }
-
 const DataProfile* Command::getFieldProfile(size_t i) const {
-  if (i >= fields_.size()) return nullptr;
-  return getProfileByIndex(fields_[i].profile_idx);
+  if (i >= fields().size()) return nullptr;
+  return getProfileByIndex(fields()[i].profile_idx);
 }
 
 const char* Command::getFieldName(size_t i) const {
-  if (i >= fields_.size()) return nullptr;
-  auto sv = StringPool::instance().lookup(fields_[i].name_id);
+  if (i >= fields().size()) return nullptr;
+  auto sv = StringPool::instance().lookup(fields()[i].name_id);
   return sv.empty() ? nullptr : sv.data();
 }
 
 size_t Command::getFieldPosition(size_t i) const {
-  if (i >= fields_.size()) return 1;
-  return fields_[i].position ? fields_[i].position : 1;
+  if (i >= fields().size()) return 1;
+  return fields()[i].position ? fields()[i].position : 1;
 }
 
 ebus::DataType Command::getFieldDatatype(size_t i) const {
@@ -304,7 +303,7 @@ float Command::getFieldDivider(size_t i) const {
 }
 
 float Command::getFieldMin(size_t i) const {
-  if (i < fields_.size()) {
+  if (i < fields().size()) {
     float ov = command_manager.getFieldMinOverride(key_id_, i);
     if (!std::isnan(ov)) return ov;
   }
@@ -313,7 +312,7 @@ float Command::getFieldMin(size_t i) const {
 }
 
 float Command::getFieldMax(size_t i) const {
-  if (i < fields_.size()) {
+  if (i < fields().size()) {
     float ov = command_manager.getFieldMaxOverride(key_id_, i);
     if (!std::isnan(ov)) return ov;
   }
@@ -331,48 +330,48 @@ const char* Command::getFieldUnit(size_t i) const {
   return p ? p->unit : "";
 }
 
-size_t Command::getFieldCount() const { return fields_.size(); }
+size_t Command::getFieldCount() const { return fields().size(); }
 
 size_t Command::getFieldIndex(std::string_view name) const {
-  for (size_t i = 0; i < fields_.size(); i++) {
-    if (StringPool::instance().lookup(fields_[i].name_id) == name) return i;
+  for (size_t i = 0; i < fields().size(); i++) {
+    if (StringPool::instance().lookup(fields()[i].name_id) == name) return i;
   }
   return 0;
 }
 
 bool Command::hasFieldHA(size_t i) const {
-  if (i >= fields_.size()) return false;
-  return fields_[i].ha_profile_idx != 0;
+  if (i >= fields().size()) return false;
+  return fields()[i].ha_profile_idx != 0;
 }
 
 const HAProfile* Command::getFieldHAProfile(size_t i) const {
-  if (i >= fields_.size()) return nullptr;
-  return getHAProfileByIndex(fields_[i].ha_profile_idx);
+  if (i >= fields().size()) return nullptr;
+  return getHAProfileByIndex(fields()[i].ha_profile_idx);
 }
 
 std::string_view Command::getFieldHAProfileName(size_t i) const {
-  if (i >= fields_.size()) return {};
-  const HAProfile* p = getHAProfileByIndex(fields_[i].ha_profile_idx);
+  if (i >= fields().size()) return {};
+  const HAProfile* p = getHAProfileByIndex(fields()[i].ha_profile_idx);
   return p ? p->name : std::string_view();
 }
 
 bool Command::isFieldRaw(size_t i) const {
-  if (i >= fields_.size()) return false;
-  return fields_[i].raw;
+  if (i >= fields().size()) return false;
+  return fields()[i].raw;
 }
 
 bool Command::isFieldConst(size_t i) const {
-  return i < fields_.size() && fields_[i].const_present;
+  return i < fields().size() && fields()[i].const_present;
 }
 
 bool Command::hasFieldBits(size_t i) const {
-  return i < fields_.size() && fields_[i].bits_str_id != 0;
+  return i < fields().size() && fields()[i].bits_str_id != 0;
 }
 
 size_t Command::getFieldBitCount(size_t i) const {
   if (!hasFieldBits(i)) return 0;
   std::string_view packed =
-      StringPool::instance().lookup(fields_[i].bits_str_id);
+      StringPool::instance().lookup(fields()[i].bits_str_id);
   if (packed.empty()) return 0;
   size_t n = 1;
   for (char c : packed) {
@@ -384,7 +383,7 @@ size_t Command::getFieldBitCount(size_t i) const {
 std::string_view Command::getFieldBitName(size_t i, size_t bit) const {
   if (!hasFieldBits(i)) return {};
   std::string_view packed =
-      StringPool::instance().lookup(fields_[i].bits_str_id);
+      StringPool::instance().lookup(fields()[i].bits_str_id);
   size_t start = 0;
   for (size_t b = 0;; ++b) {
     const size_t sep = packed.find('\x1f', start);
@@ -399,7 +398,7 @@ std::string_view Command::getFieldBitName(size_t i, size_t bit) const {
 }
 
 bool Command::getFieldByteValue(size_t i, uint8_t& out) const {
-  if (i >= fields_.size()) return false;
+  if (i >= fields().size()) return false;
   const auto* profile = getFieldProfile(i);
   if (!profile) return false;
   auto dt = getFieldDatatype(i);
@@ -441,7 +440,7 @@ bool Command::matches(ebus::ByteView master_view) const {
 }
 
 void Command::writeFieldValue(lessjson::JsonWriter& writer, size_t i) const {
-  if (i >= fields_.size()) {
+  if (i >= fields().size()) {
     writer.writeRaw("null");
     return;
   }
@@ -483,7 +482,7 @@ void Command::writeFieldValue(lessjson::JsonWriter& writer, size_t i) const {
 }
 
 bool Command::writeFieldText(lessjson::JsonWriter& writer, size_t i) const {
-  if (i >= fields_.size()) return false;
+  if (i >= fields().size()) return false;
   const HAProfile* hp = getFieldHAProfile(i);
   if (hp == nullptr || hp->key_value_count == 0) return false;
   auto dt = getFieldDatatype(i);
@@ -505,7 +504,7 @@ bool Command::writeFieldText(lessjson::JsonWriter& writer, size_t i) const {
 }
 
 void Command::writeValuePayload(lessjson::JsonWriter& writer) const {
-  for (size_t i = 0; i < fields_.size(); ++i) {
+  for (size_t i = 0; i < fields().size(); ++i) {
     if (hasFieldBits(i)) {
       // Payload-time expansion: one key per bit, no whole-byte key.
       writeFieldBits(writer, i);
@@ -513,7 +512,7 @@ void Command::writeValuePayload(lessjson::JsonWriter& writer) const {
     }
     const char* fn = getFieldName(i);
     std::string_view fname =
-        fields_.size() == 1 ? "value" : ((fn && fn[0]) ? fn : "value");
+        fields().size() == 1 ? "value" : ((fn && fn[0]) ? fn : "value");
     writer.appendKey(fname);
     writeFieldValue(writer, i);
   }
@@ -537,12 +536,12 @@ std::string Command::getFieldPlain(size_t i) const {
 }
 
 void Command::getValueJson(lessjson::JsonWriter& writer) const {
-  if (fields_.empty()) {
+  if (fields().empty()) {
     writer.writeRaw("null");
     return;
   }
 
-  if (fields_.size() == 1 && !hasFieldBits(0)) {
+  if (fields().size() == 1 && !hasFieldBits(0)) {
     writeFieldValue(writer, 0);
   } else {
     auto scope = writer.objectScope();
@@ -566,7 +565,7 @@ ebus::Sequence Command::getVectorFromJson(std::string_view json) const {
 
 ebus::Sequence Command::getVectorFromValue(std::string_view value_json,
                                            size_t field_idx) const {
-  if (value_json.empty() || field_idx >= fields_.size()) return {};
+  if (value_json.empty() || field_idx >= fields().size()) return {};
 
   // Tolerate leading whitespace (raw MQTT payloads may be pretty-printed).
   const size_t start = value_json.find_first_not_of(" \t\r\n");
@@ -581,7 +580,7 @@ ebus::Sequence Command::getVectorFromValue(std::string_view value_json,
 
   // A scalar can only ever carry one field - multi-field commands need
   // the object form, otherwise the wire payload would be truncated.
-  if (fields_.size() != 1) return {};
+  if (fields().size() != 1) return {};
 
   // Const fields are fixed wire bytes, never client input.
   if (isFieldConst(field_idx)) return {};
@@ -591,7 +590,8 @@ ebus::Sequence Command::getVectorFromValue(std::string_view value_json,
 
 ebus::Sequence Command::getVectorFromObject(
     std::string_view object_json) const {
-  if (fields_.empty() || object_json.size() < 2 || object_json.front() != '{') {
+  if (fields().empty() || object_json.size() < 2 ||
+      object_json.front() != '{') {
     return {};
   }
 
@@ -629,7 +629,7 @@ ebus::Sequence Command::getVectorFromObject(
   // Every provided key must name a field - stray keys are rejected.
   for (size_t p = 0; p < provided_count; ++p) {
     bool matched = false;
-    for (size_t i = 0; i < fields_.size(); ++i) {
+    for (size_t i = 0; i < fields().size(); ++i) {
       const char* fname = getFieldName(i);
       if (fname != nullptr && provided[p].name == fname) {
         matched = true;
@@ -643,8 +643,8 @@ ebus::Sequence Command::getVectorFromObject(
   // strictly increasing - duplicates would make the concatenated write
   // layout ambiguous.
   size_t order[command_types::max_fields];
-  for (size_t i = 0; i < fields_.size(); ++i) order[i] = i;
-  for (size_t a = 1; a < fields_.size(); ++a) {
+  for (size_t i = 0; i < fields().size(); ++i) order[i] = i;
+  for (size_t a = 1; a < fields().size(); ++a) {
     const size_t key = order[a];
     size_t b = a;
     while (b > 0 && getFieldPosition(order[b - 1]) > getFieldPosition(key)) {
@@ -653,14 +653,14 @@ ebus::Sequence Command::getVectorFromObject(
     }
     order[b] = key;
   }
-  for (size_t a = 1; a < fields_.size(); ++a) {
+  for (size_t a = 1; a < fields().size(); ++a) {
     if (getFieldPosition(order[a]) <= getFieldPosition(order[a - 1])) {
       return {};
     }
   }
 
   ebus::Sequence out;
-  for (size_t n = 0; n < fields_.size(); ++n) {
+  for (size_t n = 0; n < fields().size(); ++n) {
     const size_t i = order[n];
     const char* fname = getFieldName(i);
     std::string_view raw;
@@ -705,7 +705,7 @@ ebus::Sequence Command::getVectorFromObject(
 
 ebus::Sequence Command::encodeFieldRaw(std::string_view raw,
                                        size_t field_idx) const {
-  if (field_idx >= fields_.size()) return {};
+  if (field_idx >= fields().size()) return {};
   const auto* profile = getFieldProfile(field_idx);
   if (!profile) return {};
 
@@ -736,7 +736,7 @@ ebus::Sequence Command::encodeFieldRaw(std::string_view raw,
 
 ebus::Sequence Command::getVectorFromDouble(double value,
                                             size_t field_idx) const {
-  if (field_idx >= fields_.size()) return {};
+  if (field_idx >= fields().size()) return {};
   const auto* profile = getFieldProfile(field_idx);
   if (!profile) return {};
 
@@ -749,7 +749,7 @@ ebus::Sequence Command::getVectorFromDouble(double value,
 
 ebus::Sequence Command::getVectorFromString(std::string_view value,
                                             size_t field_idx) const {
-  if (field_idx >= fields_.size()) return {};
+  if (field_idx >= fields().size()) return {};
   const auto* profile = getFieldProfile(field_idx);
   if (!profile) return {};
 
@@ -817,7 +817,7 @@ size_t Command::writeLogMessage(char* buf, size_t len) const {
   append_str(getName());
   append_str("] ");
 
-  size_t field_count = fields_.size();
+  size_t field_count = fields().size();
   for (size_t i = 0; i < field_count; ++i) {
     if (i > 0) append_str(", ");
 
@@ -867,6 +867,11 @@ Command Command::fromJson(lessjson::JsonReader& reader) {
     logger.error("Command: fromJson failed - expected object_start");
     return command;
   }
+
+  // Field rows are staged here and moved into the FieldArena in one
+  // piece at the end (adoptFields), so a parse that never completes
+  // occupies no arena slots.
+  command_types::FieldVector parsed_fields;
 
   // Pending field overrides, flushed after key_id_ is known.
   float pending_min[command_types::max_fields];
@@ -981,19 +986,19 @@ Command Command::fromJson(lessjson::JsonReader& reader) {
                 } else if (fkey == "raw")
                   field.raw = fr.asBool();
                 else if (fkey == "min")
-                  pending_min[command.fields_.size()] = fr.asNum<float>();
+                  pending_min[parsed_fields.size()] = fr.asNum<float>();
                 else if (fkey == "max")
-                  pending_max[command.fields_.size()] = fr.asNum<float>();
+                  pending_max[parsed_fields.size()] = fr.asNum<float>();
                 return true;
               });
-          command.fields_.push_back(field);
+          parsed_fields.push_back(field);
         }
       }
     }
     return true;
   });
 
-  for (size_t i = 0; i < command.fields_.size(); ++i) {
+  for (size_t i = 0; i < parsed_fields.size(); ++i) {
     if (!std::isnan(pending_min[i])) {
       command_manager.setFieldMinOverride(command.key_id_, i, pending_min[i]);
     }
@@ -1015,6 +1020,7 @@ Command Command::fromJson(lessjson::JsonReader& reader) {
     command.setWidBytes(ebus::ByteView(wid_bytes, wpbsb_len + wdx_len));
   }
 
+  command.adoptFields(parsed_fields);
   command.session_id_ = 0;
   command.poll_id_ = 0;
   command.last_ = 0;
@@ -1026,6 +1032,9 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                              bool has_nn, bool split) {
   Command command;
   if (reader.next() != lessjson::JsonReader::Token::array_start) return command;
+
+  // Staged like fromJson(): one arena commit at the end (adoptFields).
+  command_types::FieldVector parsed_fields;
 
   // Column layout mirrors the saveCommands header: legacy rows carry the
   // wire hex (read_cmd/write_cmd), compact rows carry zz/id/[nn]/wid, split
@@ -1203,13 +1212,13 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                 field.raw = fr.asBool();
               else if (fkey == "min")
                 command_manager.setFieldMinOverride(
-                    command.key_id_, command.fields_.size(), fr.asNum<float>());
+                    command.key_id_, parsed_fields.size(), fr.asNum<float>());
               else if (fkey == "max")
                 command_manager.setFieldMaxOverride(
-                    command.key_id_, command.fields_.size(), fr.asNum<float>());
+                    command.key_id_, parsed_fields.size(), fr.asNum<float>());
               return true;
             });
-            command.fields_.push_back(field);
+            parsed_fields.push_back(field);
           }
         } else if (token == lessjson::JsonReader::Token::string) {
           std::string_view fields_json = reader.value();
@@ -1251,15 +1260,15 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                     field.raw = fr_inner.asBool();
                   else if (fkey == "min")
                     command_manager.setFieldMinOverride(
-                        command.key_id_, command.fields_.size(),
+                        command.key_id_, parsed_fields.size(),
                         fr_inner.asNum<float>());
                   else if (fkey == "max")
                     command_manager.setFieldMaxOverride(
-                        command.key_id_, command.fields_.size(),
+                        command.key_id_, parsed_fields.size(),
                         fr_inner.asNum<float>());
                   return true;
                 });
-                command.fields_.push_back(field);
+                parsed_fields.push_back(field);
               }
             }
           }
@@ -1295,6 +1304,7 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
     command.setWidBytes(ebus::ByteView(wid_bytes, wpbsb_len + wdx_len));
   }
 
+  command.adoptFields(parsed_fields);
   command.session_id_ = 0;
   command.poll_id_ = 0;
   command.last_ = 0;
@@ -1642,9 +1652,9 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
 }
 
 size_t Command::fieldConstBytes(size_t i, uint8_t (&out)[16]) const {
-  if (i >= fields_.size() || fields_[i].const_str_id == 0) return 0;
+  if (i >= fields().size() || fields()[i].const_str_id == 0) return 0;
   const std::string_view hex =
-      StringPool::instance().lookup(fields_[i].const_str_id);
+      StringPool::instance().lookup(fields()[i].const_str_id);
   if (hex.empty() || hex.size() > sizeof(out) * 2 || hex.size() % 2 != 0) {
     return 0;
   }
@@ -1662,6 +1672,32 @@ void Command::markPoolFull() {
   if (write_encoding_ == command_types::Encoding::invalid) return;
   logger.error("Command: string pool full, rejecting command");
   write_encoding_ = command_types::Encoding::invalid;
+}
+
+void Command::adoptFields(const command_types::FieldVector& fields) {
+  fields_count_ = 0;
+  fields_offset_ = 0;
+  if (fields.empty()) return;
+  uint16_t offset = 0;
+  auto& arena = FieldArena::instance();
+  if (!arena.alloc(fields.size(), offset)) {
+    markArenaFull();
+    return;
+  }
+  for (size_t i = 0; i < fields.size(); ++i)
+    arena.at(static_cast<uint16_t>(offset + i)) = fields[i];
+  fields_offset_ = offset;
+  fields_count_ = static_cast<uint8_t>(fields.size());
+}
+
+void Command::markArenaFull() {
+  if (write_encoding_ == command_types::Encoding::invalid) return;
+  logger.error("Command: field arena full, rejecting command");
+  write_encoding_ = command_types::Encoding::invalid;
+}
+
+Command::FieldView Command::fields() const {
+  return FieldView{&FieldArena::instance().at(fields_offset_), fields_count_};
 }
 
 void Command::setIdBytes(ebus::ByteView bytes) {

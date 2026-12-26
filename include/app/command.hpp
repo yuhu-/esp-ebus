@@ -13,39 +13,16 @@
 #include <string_view>
 
 #include "app/data_profile.hpp"
+#include "app/field_ref.hpp"
 #include "app/ha_profile.hpp"
 #include "system/string_pool.hpp"
 
 namespace command_types {
-
 enum class Encoding : uint8_t { simple, weishaupt, invalid };
-
-#ifndef COMMAND_MAX_FIELDS
-inline constexpr size_t max_fields = 4;
-#else
-inline constexpr size_t max_fields = COMMAND_MAX_FIELDS;
-#endif
-
-struct FieldRef {
-  uint16_t name_id = 0;
-  uint8_t profile_idx = 0;
-  uint8_t position = 0;
-  // Home Assistant - per-field (0 = no HA profile)
-  uint8_t ha_profile_idx = 0;
-  // Packed bit-name list (StringPool id, 0 = none): names joined by 0x1f
-  // in bit-index order (bit i = i-th segment). One wire byte expands to
-  // one JSON key / MQTT topic / HA entity per bit at payload time.
-  uint16_t bits_str_id = 0;
-  // Fixed wire bytes (`const`, StringPool id of hex, 0 = absent).
-  uint16_t const_str_id = 0;
-  bool const_present = false;
-  // Raw presentation: skip sentinel-to-null mapping in decode, return the
-  // raw numeric value instead. Opt-in per field (default false).
-  bool raw = false;
-};
-
-using FieldVector = ebus::StaticVector<FieldRef, max_fields>;
 }  // namespace command_types
+
+static_assert(command_types::max_fields <= 255,
+              "Command::fields_count_ must fit uint8_t");
 
 using PollSequence =
     ebus::SequenceImpl<ebus::detail::SequenceLimits::poll_capacity>;
@@ -75,7 +52,7 @@ class Command {
   void forEachPoolId(Fn&& fn) const {
     fn(key_id_);
     fn(name_id_);
-    for (const auto& field : fields_) {
+    for (const auto& field : fields()) {
       fn(field.name_id);
       fn(field.bits_str_id);
       fn(field.const_str_id);
@@ -123,7 +100,6 @@ class Command {
   const uint16_t& getInterval() const;
   bool getMaster() const;
 
-  const command_types::FieldVector& getFields() const;
   const DataProfile* getFieldProfile(size_t i) const;
   const char* getFieldName(size_t i) const;
   size_t getFieldPosition(size_t i) const;
@@ -226,6 +202,29 @@ class Command {
   uint16_t internOrReject(std::string_view value);
   void markPoolFull();
 
+  // Moves parsed FieldRefs into the FieldArena; the command keeps only
+  // the run's (offset, count). On arena exhaustion the row is marked
+  // invalid via markArenaFull() so insertCommand() rejects it instead
+  // of storing a command with truncated fields.
+  void adoptFields(const command_types::FieldVector& fields);
+  void markArenaFull();
+
+  friend class CommandManager;  // sweep derives arena marks from storage
+
+  // Read-only view over this command's contiguous FieldArena range.
+  struct FieldView {
+    const command_types::FieldRef* data;
+    uint8_t count;
+    size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    const command_types::FieldRef& operator[](size_t i) const {
+      return data[i];
+    }
+    const command_types::FieldRef* begin() const { return data; }
+    const command_types::FieldRef* end() const { return data + count; }
+  };
+  FieldView fields() const;
+
   void setIdBytes(ebus::ByteView bytes);
   void setWidBytes(ebus::ByteView bytes);
   void setLegacyReadCmd(ebus::ByteView bytes);
@@ -251,7 +250,10 @@ class Command {
   bool master_ = false;
   command_types::Encoding write_encoding_ = command_types::Encoding::simple;
 
-  command_types::FieldVector fields_;
+  // FieldArena run holding this command's FieldRef rows (contiguous);
+  // 0 rows means no fields and the offset is unused.
+  uint16_t fields_offset_ = 0;
+  uint8_t fields_count_ = 0;
 };
 
 #endif

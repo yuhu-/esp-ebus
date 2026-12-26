@@ -22,6 +22,7 @@
 #endif
 
 #include "app/command_read.hpp"
+#include "app/field_arena.hpp"
 #include "app/mqtt.hpp"
 #include "system/logger.hpp"
 
@@ -163,6 +164,7 @@ void CommandManager::removeAll() {
   commands_.clear();
   clearFieldOverrides();
   StringPool::instance().reset();
+  FieldArena::instance().reset();
 }
 
 Command* CommandManager::findCommand(std::string_view key) {
@@ -388,6 +390,7 @@ int64_t CommandManager::wipeCommands() {
   commands_.clear();
   clearFieldOverrides();
   StringPool::instance().reset();
+  FieldArena::instance().reset();
   if (!ensureLittlefsMounted()) return -1;
 
   struct stat file_stat{};
@@ -1019,6 +1022,23 @@ void CommandManager::sweepStringPool() {
   for (const auto& command : commands_) command.forEachPoolId(mark);
   for (const auto& ovr : field_overrides_) mark(ovr.key_id);
   pool.sweep(marks, sizeof(marks));
+
+  // Same mark-and-sweep over the FieldArena: a slot is live when a
+  // stored command still references its offset, so rows orphaned by a
+  // rejected or replaced insert are reclaimed here. Both passes run
+  // under mutex_ after every insert/remove, so the two storages cannot
+  // drift apart.
+  auto& arena = FieldArena::instance();
+  uint8_t field_marks[FieldArena::markBytes()] = {};
+  auto markField = [&field_marks](uint16_t offset) {
+    if (offset >= FieldArena::capacity()) return;
+    field_marks[offset >> 3] |= static_cast<uint8_t>(1u << (offset & 7));
+  };
+  for (const auto& command : commands_) {
+    for (size_t i = 0; i < command.fields_count_; ++i)
+      markField(static_cast<uint16_t>(command.fields_offset_ + i));
+  }
+  arena.sweep(field_marks, sizeof(field_marks));
 }
 
 #endif

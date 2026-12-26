@@ -103,11 +103,21 @@ void CommandManager::setCommandRemovedCallback(
 }
 
 bool CommandManager::insertCommand(Command command) {
-  if (command.getWriteEncoding() == command_types::Encoding::invalid) {
-    logger.error("CommandManager: rejected unsupported write_encoding");
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (command.getKeyId() == 0) {
+    // Empty key column or a full string pool; storing it would let
+    // findCommand("") match the wrong row.
+    logger.error(
+        "CommandManager: rejected command with empty key "
+        "(missing or string pool full)");
+    sweepStringPool();
     return false;
   }
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (command.getWriteEncoding() == command_types::Encoding::invalid) {
+    logger.error("CommandManager: rejected unsupported write_encoding");
+    sweepStringPool();
+    return false;
+  }
   for (size_t i = 0; i < commands_.size(); i++) {
     if (std::string_view(commands_[i].getKey()) ==
         std::string_view(command.getKey())) {
@@ -115,14 +125,19 @@ bool CommandManager::insertCommand(Command command) {
       commands_[i] = std::move(command);
       commands_[i].setPollId(old_poll_id);
       if (command_changed_callback_) command_changed_callback_(&commands_[i]);
+      // The replaced command may own strings the new one does not.
+      sweepStringPool();
       return true;
     }
   }
   if (commands_.push_back(std::move(command))) {
     if (command_changed_callback_) command_changed_callback_(&commands_.back());
+    // Drops ids orphaned by a factory that interned before failing.
+    sweepStringPool();
     return true;
   }
   // Capacity exhausted: the caller must not treat the row as stored.
+  sweepStringPool();
   return false;
 }
 
@@ -134,6 +149,7 @@ void CommandManager::removeCommand(std::string_view key) {
       if (command_removed_callback_) command_removed_callback_(&commands_[i]);
       commands_.erase(commands_.begin() + i);
       removeFieldOverrides(removed_key_id);
+      sweepStringPool();
       return;
     }
   }
@@ -146,6 +162,7 @@ void CommandManager::removeAll() {
   }
   commands_.clear();
   clearFieldOverrides();
+  StringPool::instance().reset();
 }
 
 Command* CommandManager::findCommand(std::string_view key) {
@@ -370,6 +387,7 @@ int64_t CommandManager::wipeCommands() {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   commands_.clear();
   clearFieldOverrides();
+  StringPool::instance().reset();
   if (!ensureLittlefsMounted()) return -1;
 
   struct stat file_stat{};
@@ -989,6 +1007,18 @@ void CommandManager::deserializeCommands(FILE* file) {
            "CommandManager: Deserialized %u commands.",
            static_cast<unsigned>(loaded_count));
   logger.info(res_buf);
+}
+
+void CommandManager::sweepStringPool() {
+  auto& pool = StringPool::instance();
+  uint8_t marks[(EBUS_STRING_POOL_MAX_STRINGS + 7) / 8] = {};
+  auto mark = [&marks](uint16_t id) {
+    if (id == 0 || id > EBUS_STRING_POOL_MAX_STRINGS) return;
+    marks[(id - 1) >> 3] |= static_cast<uint8_t>(1u << ((id - 1) & 7));
+  };
+  for (const auto& command : commands_) command.forEachPoolId(mark);
+  for (const auto& ovr : field_overrides_) mark(ovr.key_id);
+  pool.sweep(marks, sizeof(marks));
 }
 
 #endif

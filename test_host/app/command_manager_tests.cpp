@@ -1056,3 +1056,68 @@ TEST_CASE("CommandManager loadCommands rewrites retired id/wid schema once",
 
   command_manager.wipeCommands();
 }
+
+TEST_CASE("CommandManager rejects commands without a key", "[CommandManager]") {
+  command_manager.wipeCommands();  // also resets the string pool
+  JsonReader reader(R"({"name":"NoKey","read_cmd":"fe070009"})");
+  Command cmd = Command::fromJson(reader);
+  REQUIRE(cmd.getKeyId() == 0);
+  REQUIRE_FALSE(command_manager.insertCommand(cmd));
+  REQUIRE(command_manager.getCommandCount() == 0);
+  REQUIRE(command_manager.findCommand("") == nullptr);
+}
+
+TEST_CASE("CommandManager removeCommand returns strings to the pool",
+          "[CommandManager]") {
+  command_manager.wipeCommands();  // also resets the string pool
+  Command cmd =
+      makeCommand("01", "Reclaim", true, true, 1, "uint8", "fe070009");
+  REQUIRE(cmd.getKeyId() != 0);
+  REQUIRE(command_manager.insertCommand(cmd));
+  // Pooled: key, name and the shared field name - nothing else.
+  REQUIRE(StringPool::instance().count() == 3);
+  REQUIRE(StringPool::instance().find("01") != 0);
+
+  command_manager.removeCommand("01");
+  REQUIRE(command_manager.findCommand("01") == nullptr);
+  // Every pooled string was owned by the removed command: the sweep
+  // frees the slots and returns their bytes to the buffer.
+  REQUIRE(StringPool::instance().count() == 0);
+  REQUIRE(StringPool::instance().find("01") == 0);
+  REQUIRE(StringPool::instance().find("Reclaim") == 0);
+  REQUIRE(StringPool::instance().find("value") == 0);
+}
+
+TEST_CASE("CommandManager rejects commands when the string pool is full",
+          "[CommandManager]") {
+  command_manager.wipeCommands();  // also resets the string pool
+  REQUIRE(StringPool::instance().count() == 0);
+
+  // 251-byte keys: each insert takes 252 (key) + 4 ("Cmd", pooled
+  // once) + 6 ("value", pooled once) bytes, so the 2048-byte buffer
+  // fills up and later rows must be rejected instead of stored with
+  // key id 0 (which would let findCommand("") match a wrong row).
+  size_t inserted = 0;
+  size_t rejected = 0;
+  for (int i = 0; i < 12; ++i) {
+    const std::string key(251, static_cast<char>('a' + i));
+    Command cmd = makeCommand(key, "Cmd", true, true, 1, "uint8", "fe070009");
+    if (command_manager.insertCommand(cmd)) {
+      inserted++;
+    } else {
+      rejected++;
+      REQUIRE(command_manager.getCommandCount() == inserted);
+    }
+  }
+  REQUIRE(rejected >= 1);
+  REQUIRE(command_manager.getCommandCount() == inserted);
+  REQUIRE(command_manager.findCommand("") == nullptr);
+
+  // Removing every stored command sweeps the pool empty again - the
+  // same reclaim path this overflow test relies on.
+  for (int i = 0; i < 12; ++i) {
+    command_manager.removeCommand(std::string(251, static_cast<char>('a' + i)));
+  }
+  REQUIRE(command_manager.getCommandCount() == 0);
+  REQUIRE(StringPool::instance().count() == 0);
+}

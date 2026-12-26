@@ -35,9 +35,9 @@ struct FieldRef {
   // Packed bit-name list (StringPool id, 0 = none): names joined by 0x1f
   // in bit-index order (bit i = i-th segment). One wire byte expands to
   // one JSON key / MQTT topic / HA entity per bit at payload time.
-  uint8_t bits_str_id = 0;
+  uint16_t bits_str_id = 0;
   // Fixed wire bytes (`const`, StringPool id of hex, 0 = absent).
-  uint8_t const_str_id = 0;
+  uint16_t const_str_id = 0;
   bool const_present = false;
   // Raw presentation: skip sentinel-to-null mapping in decode, return the
   // raw numeric value instead. Opt-in per field (default false).
@@ -67,6 +67,20 @@ class Command {
   std::string_view getKey() const;
   uint16_t getKeyId() const;
   std::string_view getName() const;
+
+  // Visits every StringPool id owned by this command (key, name and the
+  // per-field name/bits/const strings); CommandManager derives
+  // StringPool::sweep() marks from this after removals.
+  template <typename Fn>
+  void forEachPoolId(Fn&& fn) const {
+    fn(key_id_);
+    fn(name_id_);
+    for (const auto& field : fields_) {
+      fn(field.name_id);
+      fn(field.bits_str_id);
+      fn(field.const_str_id);
+    }
+  }
 
   // Compact telegram identity: zz + id (read) + wid (write).
   // Wire telegrams are built on demand; NN is derived from the id length
@@ -205,6 +219,12 @@ class Command {
   // derives NN from the wid length plus the encoded value length.
   // Decode field i's fixed `const` bytes into a caller-owned buffer.
   size_t fieldConstBytes(size_t i, uint8_t (&out)[16]) const;
+
+  // intern() with loud failure: a non-empty value that does not fit the
+  // pool marks this command invalid (logged once) so insertCommand()
+  // rejects it instead of storing id-0 strings.
+  uint16_t internOrReject(std::string_view value);
+  void markPoolFull();
 
   void setIdBytes(ebus::ByteView bytes);
   void setWidBytes(ebus::ByteView bytes);

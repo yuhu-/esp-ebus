@@ -29,6 +29,11 @@ struct LogRequestItem {
   // key_id == 0: raw protocol event, logged as-is (master hex + optional
   // slave hex), whether or not it matches a configured command.
   uint16_t key_id = 0;
+  // StringPool generation at enqueue. A sweep/reset between enqueue and
+  // drain frees or reassigns key_id (a matching generation guarantees
+  // the id is still valid), so the drain drops stale items instead of
+  // resolving a wrong string.
+  uint16_t pool_gen = 0;
   // Per-side views (CRC/ACK excluded) peak at 21/17 bytes; model_capacity
   // (24) matches ErrorEntry/ProtocolEvent holding the same views.
   ebus::StaticSequence<ebus::detail::SequenceLimits::model_capacity> master;
@@ -72,6 +77,19 @@ static StaticQueue_t protocol_queue_cb;
 
 }  // namespace
 
+size_t SystemMonitor::fetchHeapTrend(HeapSample* out, size_t capacity) const {
+  if (out == nullptr || capacity == 0) return 0;
+  portENTER_CRITICAL(&status_mux_);
+  size_t n = heap_trend_count_ < capacity ? heap_trend_count_ : capacity;
+  size_t start = (heap_trend_index_ + heap_trend_capacity - heap_trend_count_) %
+                 heap_trend_capacity;
+  for (size_t i = 0; i < n; ++i) {
+    out[i] = heap_trend_[(start + i) % heap_trend_capacity];
+  }
+  portEXIT_CRITICAL(&status_mux_);
+  return n;
+}
+
 TaskHandle_t SystemMonitor::taskHandle() const { return task_handle_; }
 
 bool SystemMonitor::begin() {
@@ -111,11 +129,13 @@ void SystemMonitor::stop() {
 void SystemMonitor::enqueueLogRequest(std::string_view key) {
   if (log_queue_ == nullptr) return;
 
-  uint16_t key_id = StringPool::instance().intern(key);
-  if (key_id == 0) return;
-
+  // find() (not intern()): the key must already belong to a live
+  // command; inserting here would pool a string no command owns. The
+  // generation snapshot is taken atomically with the lookup.
   LogRequestItem req{};
-  req.key_id = key_id;
+  req.key_id = StringPool::instance().find(key, &req.pool_gen);
+  if (req.key_id == 0) return;
+
   xQueueSend(log_queue_, &req, 0);
   if (task_handle_ != nullptr) {
     xTaskNotifyGive(task_handle_);
@@ -143,47 +163,6 @@ void SystemMonitor::enqueueProtocolInfo(const ebus::ProtocolInfo& info) {
   xQueueSend(protocol_queue_, &item, 0);
   if (task_handle_ != nullptr) {
     xTaskNotifyGive(task_handle_);
-  }
-}
-
-size_t SystemMonitor::getLogQueueSize() {
-  return log_queue_ ? uxQueueMessagesWaiting(log_queue_) : 0;
-}
-
-size_t SystemMonitor::getLogQueueCapacity() const {
-  return log_queue_ ? log_queue_size : 0;
-}
-
-size_t SystemMonitor::getLogQueueHighWatermark() { return 0; }
-
-size_t SystemMonitor::getProtocolQueueSize() {
-  return protocol_queue_ ? uxQueueMessagesWaiting(protocol_queue_) : 0;
-}
-
-size_t SystemMonitor::getProtocolQueueCapacity() const {
-  return protocol_queue_ ? protocol_queue_size : 0;
-}
-
-size_t SystemMonitor::getProtocolQueueHighWatermark() { return 0; }
-
-void SystemMonitor::getSocketStatus(int& detected, int& connected) {
-  detected = 0;
-  connected = 0;
-
-  for (int fd = 0; fd < 64; ++fd) {
-    int socket_type = 0;
-    socklen_t socket_type_len = sizeof(socket_type);
-    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &socket_type, &socket_type_len) !=
-        0)
-      continue;
-
-    detected++;
-
-    sockaddr_in peer{};
-    socklen_t len = sizeof(peer);
-    if (getpeername(fd, reinterpret_cast<struct sockaddr*>(&peer), &len) == 0) {
-      connected++;
-    }
   }
 }
 
@@ -284,6 +263,47 @@ void SystemMonitor::fetchTap(const lessjson::JsonChunkVisitor& visitor,
 #endif
 }
 
+size_t SystemMonitor::getLogQueueSize() {
+  return log_queue_ ? uxQueueMessagesWaiting(log_queue_) : 0;
+}
+
+size_t SystemMonitor::getLogQueueCapacity() const {
+  return log_queue_ ? log_queue_size : 0;
+}
+
+size_t SystemMonitor::getLogQueueHighWatermark() { return 0; }
+
+size_t SystemMonitor::getProtocolQueueSize() {
+  return protocol_queue_ ? uxQueueMessagesWaiting(protocol_queue_) : 0;
+}
+
+size_t SystemMonitor::getProtocolQueueCapacity() const {
+  return protocol_queue_ ? protocol_queue_size : 0;
+}
+
+size_t SystemMonitor::getProtocolQueueHighWatermark() { return 0; }
+
+void SystemMonitor::getSocketStatus(int& detected, int& connected) {
+  detected = 0;
+  connected = 0;
+
+  for (int fd = 0; fd < 64; ++fd) {
+    int socket_type = 0;
+    socklen_t socket_type_len = sizeof(socket_type);
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &socket_type, &socket_type_len) !=
+        0)
+      continue;
+
+    detected++;
+
+    sockaddr_in peer{};
+    socklen_t len = sizeof(peer);
+    if (getpeername(fd, reinterpret_cast<struct sockaddr*>(&peer), &len) == 0) {
+      connected++;
+    }
+  }
+}
+
 void SystemMonitor::taskEntry(void* arg) {
   static_cast<SystemMonitor*>(arg)->taskLoop();
 }
@@ -316,7 +336,13 @@ void SystemMonitor::processLogRequests() {
       logRawTelegram(req.info);
       continue;
     }
-    std::string_view key = StringPool::instance().lookup(req.key_id);
+    std::string_view key =
+        StringPool::instance().lookupCurrent(req.key_id, req.pool_gen);
+    if (key.empty()) {
+      // The pool was swept since enqueue; key_id may be freed or
+      // reassigned. Drop rather than log against a wrong command.
+      continue;
+    }
     const Command* cmd = command_manager.findCommand(key);
     if (cmd != nullptr) {
       char buf[256];
@@ -431,19 +457,6 @@ SystemMonitor::Status SystemMonitor::getStatus() {
   copy.sockets_connected = sockets_connected_.load();
   portEXIT_CRITICAL(&status_mux_);
   return copy;
-}
-
-size_t SystemMonitor::fetchHeapTrend(HeapSample* out, size_t capacity) const {
-  if (out == nullptr || capacity == 0) return 0;
-  portENTER_CRITICAL(&status_mux_);
-  size_t n = heap_trend_count_ < capacity ? heap_trend_count_ : capacity;
-  size_t start = (heap_trend_index_ + heap_trend_capacity - heap_trend_count_) %
-                 heap_trend_capacity;
-  for (size_t i = 0; i < n; ++i) {
-    out[i] = heap_trend_[(start + i) % heap_trend_capacity];
-  }
-  portEXIT_CRITICAL(&status_mux_);
-  return n;
 }
 
 void SystemMonitor::collectStatus() {

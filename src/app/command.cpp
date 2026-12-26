@@ -52,8 +52,10 @@ bool isIgnFieldName(std::string_view name) {
 // success stores the packed name list (StringPool id, names joined by
 // 0x1f in bit-index order) into out_id; leaves out_id untouched and
 // returns false on malformed maps (non-dense indices, >8 bits, bad
-// types) — load paths keep the field as a plain byte in that case.
-bool parseBitsMap(lessjson::JsonReader& reader, uint8_t& out_id) {
+// types) — load paths keep the field as a plain byte in that case —
+// and when the packed names do not fit the pool (callers then reject
+// the row via StringPool::full()).
+bool parseBitsMap(lessjson::JsonReader& reader, uint16_t& out_id) {
   struct Entry {
     uint8_t idx;
     std::string_view name;
@@ -102,9 +104,12 @@ bool parseBitsMap(lessjson::JsonReader& reader, uint8_t& out_id) {
     std::memcpy(packed + pos, entries[i].name.data(), entries[i].name.size());
     pos += entries[i].name.size();
   }
-  const uint8_t id =
+  const uint16_t id =
       StringPool::instance().intern(std::string_view(packed, pos));
-  if (id == 0) return false;
+  if (id == 0) {
+    logger.error("Command: string pool full while packing bit names");
+    return false;
+  }
   out_id = id;
   return true;
 }
@@ -124,62 +129,6 @@ uint8_t weishauptChecksum(ebus::ByteView payload) {
   return checksum;
 }
 }  // namespace
-
-const char* Command::getWriteEncodingName() const {
-  switch (write_encoding_) {
-    case command_types::Encoding::simple:
-      return "simple";
-    case command_types::Encoding::weishaupt:
-      return "weishaupt";
-    default:
-      return "invalid";
-  }
-}
-
-ebus::Sequence Command::buildWriteSequence(const CommandManager&,
-                                           ebus::ByteView value) const {
-  if (!hasWriteCmd() || (value.empty() && !canWriteWithoutValue())) return {};
-
-  if (write_encoding_ == command_types::Encoding::simple) {
-    return buildWriteCmd(value);
-  }
-  if (write_encoding_ != command_types::Encoding::weishaupt) return {};
-
-  // Prefix: destination, PB, SB, NN, checksum placeholder, parameter ID.
-  constexpr size_t prefix_size = 7;
-  constexpr size_t value_size = 2;
-  constexpr size_t suffix_size = 4;
-  constexpr size_t checksum_offset = 4;
-  constexpr size_t parameter_offset = checksum_offset + 1;
-  constexpr uint8_t suffix[] = {0x5d, 0x01, 0x00, 0x00};
-
-  if (value.size() != value_size || wid_len_ != prefix_size - 2 ||
-      wid_[0] != 0x50 || wid_[1] != 0x23) {
-    return {};
-  }
-
-  // The weishaupt data bytes are crc placeholder + parameter + value +
-  // suffix; NN is always derived (the guards above pin it at 9).
-  const uint8_t nn =
-      static_cast<uint8_t>(wid_len_ - 2 + value.size() + suffix_size);
-
-  uint8_t frame[prefix_size + value_size + suffix_size];
-  frame[0] = zz_;
-  frame[1] = wid_[0];
-  frame[2] = wid_[1];
-  frame[3] = nn;
-  frame[checksum_offset] = wid_[2];
-  frame[checksum_offset + 1] = wid_[3];
-  frame[checksum_offset + 2] = wid_[4];
-  std::memcpy(frame + prefix_size, value.data(), value.size());
-  std::memcpy(frame + prefix_size + value_size, suffix, suffix_size);
-
-  // Cover the parameter ID, encoded value and suffix, excluding the header.
-  const ebus::ByteView payload(frame + parameter_offset,
-                               sizeof(frame) - parameter_offset);
-  frame[checksum_offset] = weishauptChecksum(payload);
-  return ebus::makeSequence(ebus::ByteView(frame, sizeof(frame)));
-}
 
 const uint32_t& Command::getSessionId() const { return session_id_; }
 
@@ -259,63 +208,60 @@ ebus::Sequence Command::buildWriteCmd(ebus::ByteView value) const {
   return ebus::makeSequence(ebus::ByteView(buf, len));
 }
 
-void Command::setIdBytes(ebus::ByteView bytes) {
-  if (bytes.size() < 2 || bytes.size() > 6) {
-    id_len_ = 0;
-    return;
+ebus::Sequence Command::buildWriteSequence(const CommandManager&,
+                                           ebus::ByteView value) const {
+  if (!hasWriteCmd() || (value.empty() && !canWriteWithoutValue())) return {};
+
+  if (write_encoding_ == command_types::Encoding::simple) {
+    return buildWriteCmd(value);
   }
-  std::memcpy(id_, bytes.data(), bytes.size());
-  id_len_ = static_cast<uint8_t>(bytes.size());
+  if (write_encoding_ != command_types::Encoding::weishaupt) return {};
+
+  // Prefix: destination, PB, SB, NN, checksum placeholder, parameter ID.
+  constexpr size_t prefix_size = 7;
+  constexpr size_t value_size = 2;
+  constexpr size_t suffix_size = 4;
+  constexpr size_t checksum_offset = 4;
+  constexpr size_t parameter_offset = checksum_offset + 1;
+  constexpr uint8_t suffix[] = {0x5d, 0x01, 0x00, 0x00};
+
+  if (value.size() != value_size || wid_len_ != prefix_size - 2 ||
+      wid_[0] != 0x50 || wid_[1] != 0x23) {
+    return {};
+  }
+
+  // The weishaupt data bytes are crc placeholder + parameter + value +
+  // suffix; NN is always derived (the guards above pin it at 9).
+  const uint8_t nn =
+      static_cast<uint8_t>(wid_len_ - 2 + value.size() + suffix_size);
+
+  uint8_t frame[prefix_size + value_size + suffix_size];
+  frame[0] = zz_;
+  frame[1] = wid_[0];
+  frame[2] = wid_[1];
+  frame[3] = nn;
+  frame[checksum_offset] = wid_[2];
+  frame[checksum_offset + 1] = wid_[3];
+  frame[checksum_offset + 2] = wid_[4];
+  std::memcpy(frame + prefix_size, value.data(), value.size());
+  std::memcpy(frame + prefix_size + value_size, suffix, suffix_size);
+
+  // Cover the parameter ID, encoded value and suffix, excluding the header.
+  const ebus::ByteView payload(frame + parameter_offset,
+                               sizeof(frame) - parameter_offset);
+  frame[checksum_offset] = weishauptChecksum(payload);
+  return ebus::makeSequence(ebus::ByteView(frame, sizeof(frame)));
 }
 
-void Command::setWidBytes(ebus::ByteView bytes) {
-  if (bytes.size() < 2 || bytes.size() > 6) {
-    wid_len_ = 0;
-    return;
+const char* Command::getWriteEncodingName() const {
+  switch (write_encoding_) {
+    case command_types::Encoding::simple:
+      return "simple";
+    case command_types::Encoding::weishaupt:
+      return "weishaupt";
+    default:
+      return "invalid";
   }
-  std::memcpy(wid_, bytes.data(), bytes.size());
-  wid_len_ = static_cast<uint8_t>(bytes.size());
-}
-
-void Command::setLegacyReadCmd(ebus::ByteView bytes) {
-  // Wire hex: ZZ PB SB NN D... -> id = PB SB D...
-  if (bytes.size() < 4) return;
-  const size_t tail = bytes.size() - 4;
-  if (2 + tail > 6) {
-    logger.warn("Command: legacy read_cmd id longer than 6 bytes, ignored");
-    id_len_ = 0;
-    return;
-  }
-  zz_ = bytes[0];
-  id_[0] = bytes[1];
-  id_[1] = bytes[2];
-  if (tail > 0) std::memcpy(id_ + 2, bytes.data() + 4, tail);
-  id_len_ = static_cast<uint8_t>(2 + tail);
-  if (bytes[3] == tail) {
-    // NN equals len(id)-2: derivable at build time.
-    has_nn_ovr_ = false;
-  } else {
-    has_nn_ovr_ = true;
-    nn_ovr_ = bytes[3];
-  }
-}
-
-void Command::setLegacyWriteCmd(ebus::ByteView bytes) {
-  // Wire hex: ZZ PB SB NN D... -> wid = PB SB D...; the NN byte is
-  // discarded - write NN is always derived at build time from the wid
-  // length plus the encoded value length.
-  if (bytes.size() < 4) return;
-  const size_t tail = bytes.size() - 4;
-  if (2 + tail > 6) {
-    logger.warn("Command: legacy write_cmd id longer than 6 bytes, ignored");
-    wid_len_ = 0;
-    return;
-  }
-  zz_ = bytes[0];
-  wid_[0] = bytes[1];
-  wid_[1] = bytes[2];
-  if (tail > 0) std::memcpy(wid_ + 2, bytes.data() + 4, tail);
-  wid_len_ = static_cast<uint8_t>(2 + tail);
 }
 
 bool Command::getActive() const { return interval_ > 0; }
@@ -417,17 +363,6 @@ bool Command::isFieldRaw(size_t i) const {
 
 bool Command::isFieldConst(size_t i) const {
   return i < fields_.size() && fields_[i].const_present;
-}
-
-size_t Command::fieldConstBytes(size_t i, uint8_t (&out)[16]) const {
-  if (i >= fields_.size() || fields_[i].const_str_id == 0) return 0;
-  const std::string_view hex =
-      StringPool::instance().lookup(fields_[i].const_str_id);
-  if (hex.empty() || hex.size() > sizeof(out) * 2 || hex.size() % 2 != 0) {
-    return 0;
-  }
-  const size_t len = ebus::toBytes(hex, out, sizeof(out));
-  return len == hex.size() / 2 ? len : 0;
 }
 
 bool Command::hasFieldBits(size_t i) const {
@@ -957,9 +892,9 @@ Command Command::fromJson(lessjson::JsonReader& reader) {
   reader.forEachField([&](std::string_view key, lessjson::JsonReader& r) {
     auto token = r.next();
     if (key == "key")
-      command.key_id_ = StringPool::instance().intern(r.value());
+      command.key_id_ = command.internOrReject(r.value());
     else if (key == "name")
-      command.name_id_ = StringPool::instance().intern(r.value());
+      command.name_id_ = command.internOrReject(r.value());
     else if (key == "read_cmd") {
       uint8_t hex_buf[64];
       size_t hex_len = ebus::toBytes(r.value(), hex_buf, sizeof(hex_buf));
@@ -1017,37 +952,40 @@ Command Command::fromJson(lessjson::JsonReader& reader) {
             break;
           if (field_token != lessjson::JsonReader::Token::object_start) break;
           command_types::FieldRef field;
-          r.forEachField([&](std::string_view fkey,
-                             lessjson::JsonReader& fr) -> bool {
-            const auto tok = fr.next();
-            if (fkey == "name")
-              field.name_id = StringPool::instance().intern(fr.value());
-            else if (fkey == "profile") {
-              const DataProfile* p = findDataProfile(fr.value());
-              field.profile_idx = p ? getProfileIndex(p) : 0;
-            } else if (fkey == "position")
-              // Byte offset in the payload (1..NN); no nibble mask —
-              // position 16 is legal (NN=16) and 0 means "unset" (defaults
-              // to 1).
-              field.position = static_cast<uint8_t>(fr.asNum<size_t>());
-            else if (fkey == "ha_profile") {
-              const HAProfile* p = findHAProfile(fr.value());
-              field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
-            } else if (fkey == "bits") {
-              if (tok == lessjson::JsonReader::Token::object_start)
-                parseBitsMap(fr, field.bits_str_id);
-            } else if (fkey == "const") {
-              field.const_present = true;
-              if (tok == lessjson::JsonReader::Token::string)
-                field.const_str_id = StringPool::instance().intern(fr.value());
-            } else if (fkey == "raw")
-              field.raw = fr.asBool();
-            else if (fkey == "min")
-              pending_min[command.fields_.size()] = fr.asNum<float>();
-            else if (fkey == "max")
-              pending_max[command.fields_.size()] = fr.asNum<float>();
-            return true;
-          });
+          r.forEachField(
+              [&](std::string_view fkey, lessjson::JsonReader& fr) -> bool {
+                const auto tok = fr.next();
+                if (fkey == "name")
+                  field.name_id = command.internOrReject(fr.value());
+                else if (fkey == "profile") {
+                  const DataProfile* p = findDataProfile(fr.value());
+                  field.profile_idx = p ? getProfileIndex(p) : 0;
+                } else if (fkey == "position")
+                  // Byte offset in the payload (1..NN); no nibble mask —
+                  // position 16 is legal (NN=16) and 0 means "unset" (defaults
+                  // to 1).
+                  field.position = static_cast<uint8_t>(fr.asNum<size_t>());
+                else if (fkey == "ha_profile") {
+                  const HAProfile* p = findHAProfile(fr.value());
+                  field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
+                } else if (fkey == "bits") {
+                  if (tok == lessjson::JsonReader::Token::object_start &&
+                      !parseBitsMap(fr, field.bits_str_id) &&
+                      StringPool::instance().full()) {
+                    command.markPoolFull();
+                  }
+                } else if (fkey == "const") {
+                  field.const_present = true;
+                  if (tok == lessjson::JsonReader::Token::string)
+                    field.const_str_id = command.internOrReject(fr.value());
+                } else if (fkey == "raw")
+                  field.raw = fr.asBool();
+                else if (fkey == "min")
+                  pending_min[command.fields_.size()] = fr.asNum<float>();
+                else if (fkey == "max")
+                  pending_max[command.fields_.size()] = fr.asNum<float>();
+                return true;
+              });
           command.fields_.push_back(field);
         }
       }
@@ -1158,10 +1096,10 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
 
     switch (col) {
       case key:
-        command.key_id_ = StringPool::instance().intern(reader.value());
+        command.key_id_ = command.internOrReject(reader.value());
         break;
       case name:
-        command.name_id_ = StringPool::instance().intern(reader.value());
+        command.name_id_ = command.internOrReject(reader.value());
         break;
       case read: {
         uint8_t hex_buf[64];
@@ -1246,7 +1184,7 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                                     lessjson::JsonReader& fr) {
               const auto tok = fr.next();
               if (fkey == "name")
-                field.name_id = StringPool::instance().intern(fr.value());
+                field.name_id = command.internOrReject(fr.value());
               else if (fkey == "profile") {
                 const DataProfile* p = findDataProfile(fr.value());
                 field.profile_idx = p ? getProfileIndex(p) : 0;
@@ -1256,8 +1194,11 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                 const HAProfile* p = findHAProfile(fr.value());
                 field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
               } else if (fkey == "bits") {
-                if (tok == lessjson::JsonReader::Token::object_start)
-                  parseBitsMap(fr, field.bits_str_id);
+                if (tok == lessjson::JsonReader::Token::object_start &&
+                    !parseBitsMap(fr, field.bits_str_id) &&
+                    StringPool::instance().full()) {
+                  command.markPoolFull();
+                }
               } else if (fkey == "raw")
                 field.raw = fr.asBool();
               else if (fkey == "min")
@@ -1287,8 +1228,7 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                                     lessjson::JsonReader& fr_inner) {
                   const auto tok = fr_inner.next();
                   if (fkey == "name")
-                    field.name_id =
-                        StringPool::instance().intern(fr_inner.value());
+                    field.name_id = command.internOrReject(fr_inner.value());
                   else if (fkey == "profile") {
                     const DataProfile* p = findDataProfile(fr_inner.value());
                     field.profile_idx = p ? getProfileIndex(p) : 0;
@@ -1302,8 +1242,11 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
                     const HAProfile* p = findHAProfile(fr_inner.value());
                     field.ha_profile_idx = p ? getHaProfileIndex(p) : 0;
                   } else if (fkey == "bits") {
-                    if (tok == lessjson::JsonReader::Token::object_start)
-                      parseBitsMap(fr_inner, field.bits_str_id);
+                    if (tok == lessjson::JsonReader::Token::object_start &&
+                        !parseBitsMap(fr_inner, field.bits_str_id) &&
+                        StringPool::instance().full()) {
+                      command.markPoolFull();
+                    }
                   } else if (fkey == "raw")
                     field.raw = fr_inner.asBool();
                   else if (fkey == "min")
@@ -1599,11 +1542,13 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
                 // Validate structure; intern into a throwaway so evaluate
                 // stays side-effect free w.r.t. the FieldRef (fromJson
                 // re-parses and re-interns the same packed string).
-                uint8_t throwaway = 0;
+                uint16_t throwaway = 0;
                 if (!parseBitsMap(fr, throwaway)) {
                   snprintf(command_eval_error_buf,
                            sizeof(command_eval_error_buf),
-                           "Invalid bits map for field: %.*s",
+                           StringPool::instance().full()
+                               ? "String pool full while validating field: %.*s"
+                               : "Invalid bits map for field: %.*s",
                            static_cast<int>(field_name_len), field_name_buf);
                   error = command_eval_error_buf;
                 }
@@ -1694,6 +1639,88 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
   }
 
   return "";
+}
+
+size_t Command::fieldConstBytes(size_t i, uint8_t (&out)[16]) const {
+  if (i >= fields_.size() || fields_[i].const_str_id == 0) return 0;
+  const std::string_view hex =
+      StringPool::instance().lookup(fields_[i].const_str_id);
+  if (hex.empty() || hex.size() > sizeof(out) * 2 || hex.size() % 2 != 0) {
+    return 0;
+  }
+  const size_t len = ebus::toBytes(hex, out, sizeof(out));
+  return len == hex.size() / 2 ? len : 0;
+}
+
+uint16_t Command::internOrReject(std::string_view value) {
+  uint16_t id = StringPool::instance().intern(value);
+  if (id == 0 && !value.empty()) markPoolFull();
+  return id;
+}
+
+void Command::markPoolFull() {
+  if (write_encoding_ == command_types::Encoding::invalid) return;
+  logger.error("Command: string pool full, rejecting command");
+  write_encoding_ = command_types::Encoding::invalid;
+}
+
+void Command::setIdBytes(ebus::ByteView bytes) {
+  if (bytes.size() < 2 || bytes.size() > 6) {
+    id_len_ = 0;
+    return;
+  }
+  std::memcpy(id_, bytes.data(), bytes.size());
+  id_len_ = static_cast<uint8_t>(bytes.size());
+}
+
+void Command::setWidBytes(ebus::ByteView bytes) {
+  if (bytes.size() < 2 || bytes.size() > 6) {
+    wid_len_ = 0;
+    return;
+  }
+  std::memcpy(wid_, bytes.data(), bytes.size());
+  wid_len_ = static_cast<uint8_t>(bytes.size());
+}
+
+void Command::setLegacyReadCmd(ebus::ByteView bytes) {
+  // Wire hex: ZZ PB SB NN D... -> id = PB SB D...
+  if (bytes.size() < 4) return;
+  const size_t tail = bytes.size() - 4;
+  if (2 + tail > 6) {
+    logger.warn("Command: legacy read_cmd id longer than 6 bytes, ignored");
+    id_len_ = 0;
+    return;
+  }
+  zz_ = bytes[0];
+  id_[0] = bytes[1];
+  id_[1] = bytes[2];
+  if (tail > 0) std::memcpy(id_ + 2, bytes.data() + 4, tail);
+  id_len_ = static_cast<uint8_t>(2 + tail);
+  if (bytes[3] == tail) {
+    // NN equals len(id)-2: derivable at build time.
+    has_nn_ovr_ = false;
+  } else {
+    has_nn_ovr_ = true;
+    nn_ovr_ = bytes[3];
+  }
+}
+
+void Command::setLegacyWriteCmd(ebus::ByteView bytes) {
+  // Wire hex: ZZ PB SB NN D... -> wid = PB SB D...; the NN byte is
+  // discarded - write NN is always derived at build time from the wid
+  // length plus the encoded value length.
+  if (bytes.size() < 4) return;
+  const size_t tail = bytes.size() - 4;
+  if (2 + tail > 6) {
+    logger.warn("Command: legacy write_cmd id longer than 6 bytes, ignored");
+    wid_len_ = 0;
+    return;
+  }
+  zz_ = bytes[0];
+  wid_[0] = bytes[1];
+  wid_[1] = bytes[2];
+  if (tail > 0) std::memcpy(wid_ + 2, bytes.data() + 4, tail);
+  wid_len_ = static_cast<uint8_t>(2 + tail);
 }
 
 #endif

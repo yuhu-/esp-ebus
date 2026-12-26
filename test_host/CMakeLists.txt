@@ -66,14 +66,6 @@ target_compile_definitions(host_test_settings INTERFACE
 )
 target_link_libraries(host_test_settings INTERFACE ebus)
 
-add_library(system_test_support STATIC
-    ${PROJECT_ROOT}/src/system/string_pool.cpp
-)
-target_compile_definitions(system_test_support PUBLIC
-    EBUS_STRING_POOL_MAX_STRINGS=512
-)
-target_link_libraries(system_test_support PUBLIC host_test_settings)
-
 add_library(app_host_stubs STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/mocks/app/app_stub.cpp
 )
@@ -105,13 +97,16 @@ add_library(app_test_support STATIC
     ${PROJECT_ROOT}/src/app/field_arena.cpp
     ${PROJECT_ROOT}/src/app/ha_profile.cpp
     ${PROJECT_ROOT}/src/app/mqtt_ha.cpp
+    ${PROJECT_ROOT}/src/app/string_pool.cpp
     ${PROJECT_ROOT}/src/app/telegram.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/mocks/system/logger_stub.cpp
+)
+target_compile_definitions(app_test_support PUBLIC
+    EBUS_STRING_POOL_MAX_STRINGS=512
 )
 target_link_libraries(app_test_support PUBLIC
     host_test_settings
     config_test_support
-    system_test_support
 )
 
 add_library(api_test_support STATIC
@@ -122,7 +117,6 @@ add_library(api_test_support STATIC
 target_link_libraries(api_test_support PUBLIC
     app_test_support
     config_test_support
-    system_test_support
     http_test_support
 )
 
@@ -166,6 +160,7 @@ add_executable(app_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/app/ha_profile_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/app/mqtt_error_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/app/mqtt_ha_tests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/string_pool_tests.cpp
 )
 target_link_libraries(app_tests PRIVATE
     app_test_support
@@ -193,11 +188,10 @@ target_link_libraries(network_tests PRIVATE
 )
 
 add_executable(system_tests
-    ${CMAKE_CURRENT_SOURCE_DIR}/system/string_pool_tests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/system/monitor_schedule_tests.cpp
 )
 target_link_libraries(system_tests PRIVATE
-    system_test_support
+    host_test_settings
     Catch2::Catch2WithMain
 )
 

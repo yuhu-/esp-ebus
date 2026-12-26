@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #if defined(EBUS_INTERNAL)
-#include "system/string_pool.hpp"
+#include "app/string_pool.hpp"
 
 StringPool& StringPool::instance() {
   static StringPool pool;

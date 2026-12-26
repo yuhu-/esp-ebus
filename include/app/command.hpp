@@ -15,7 +15,7 @@
 #include "app/data_profile.hpp"
 #include "app/field_ref.hpp"
 #include "app/ha_profile.hpp"
-#include "system/string_pool.hpp"
+#include "app/string_pool.hpp"
 
 namespace command_types {
 enum class Encoding : uint8_t { simple, weishaupt, invalid };

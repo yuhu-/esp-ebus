@@ -1014,9 +1014,9 @@ void CommandManager::deserializeCommands(FILE* file) {
 
 void CommandManager::sweepStringPool() {
   auto& pool = StringPool::instance();
-  uint8_t marks[(EBUS_STRING_POOL_MAX_STRINGS + 7) / 8] = {};
+  uint8_t marks[(string_pool_max_strings + 7) / 8] = {};
   auto mark = [&marks](uint16_t id) {
-    if (id == 0 || id > EBUS_STRING_POOL_MAX_STRINGS) return;
+    if (id == 0 || id > string_pool_max_strings) return;
     marks[(id - 1) >> 3] |= static_cast<uint8_t>(1u << ((id - 1) & 7));
   };
   for (const auto& command : commands_) command.forEachPoolId(mark);

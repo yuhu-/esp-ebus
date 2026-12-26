@@ -10,7 +10,9 @@
 #include "app/field_ref.hpp"
 
 #ifndef EBUS_FIELD_ARENA_CAPACITY
-#define EBUS_FIELD_ARENA_CAPACITY 512
+inline constexpr size_t field_arena_capacity = 512;
+#else
+inline constexpr size_t field_arena_capacity = EBUS_FIELD_ARENA_CAPACITY;
 #endif
 
 // Contiguous slot arena for every command's FieldRef rows: a Command
@@ -105,7 +107,7 @@ class FieldArena {
     used_bits_[i / 8] &= static_cast<uint8_t>(~(1u << (i % 8)));
   }
 
-  static constexpr size_t capacity_ = EBUS_FIELD_ARENA_CAPACITY;
+  static constexpr size_t capacity_ = field_arena_capacity;
   static constexpr size_t mark_bytes_ = (capacity_ + 7) / 8;
   command_types::FieldRef slots_[capacity_] = {};
   uint8_t used_bits_[mark_bytes_] = {};

@@ -37,7 +37,7 @@ TEST_CASE("StringPool interns and looks up strings", "[string_pool]") {
 TEST_CASE("StringPool keeps existing IDs valid when its index capacity is full",
           "[string_pool]") {
   StringPool pool;
-  constexpr unsigned capacity = EBUS_STRING_POOL_MAX_STRINGS;
+  constexpr unsigned capacity = string_pool_max_strings;
   for (unsigned i = 0; i < capacity; ++i) {
     REQUIRE(pool.intern(std::to_string(i)) == i + 1);
   }
@@ -99,7 +99,7 @@ TEST_CASE("StringPool sweep frees unmarked slots and returns tail bytes",
 
   // Keep only the first string: the freed tail bytes are returned and
   // the id space shrinks over the trailing free slots.
-  uint8_t marks[(EBUS_STRING_POOL_MAX_STRINGS + 7) / 8] = {};
+  uint8_t marks[(string_pool_max_strings + 7) / 8] = {};
   setMark(marks, ids[0]);
   const uint16_t gen_before = pool.generation();
   pool.sweep(marks, sizeof(marks));
@@ -125,7 +125,7 @@ TEST_CASE("StringPool sweep reuses middle-hole slots but keeps their bytes",
 
   // Free only the middle string: its bytes sit between live strings
   // and stay until reset(), but the slot must become reusable.
-  uint8_t marks[(EBUS_STRING_POOL_MAX_STRINGS + 7) / 8] = {};
+  uint8_t marks[(string_pool_max_strings + 7) / 8] = {};
   setMark(marks, a);
   setMark(marks, c);
   pool.sweep(marks, sizeof(marks));
@@ -162,7 +162,7 @@ TEST_CASE("StringPool find never inserts and lookupCurrent checks generations",
   REQUIRE(pool.lookupCurrent(id, live_gen) == "live");
 
   // A sweep frees the string: the snapshot no longer resolves.
-  uint8_t marks[(EBUS_STRING_POOL_MAX_STRINGS + 7) / 8] = {};
+  uint8_t marks[(string_pool_max_strings + 7) / 8] = {};
   pool.sweep(marks, sizeof(marks));
   REQUIRE(pool.lookupCurrent(id, live_gen).empty());
   REQUIRE(pool.lookup(id).empty());

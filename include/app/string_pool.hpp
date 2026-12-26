@@ -10,11 +10,15 @@
 #include <string_view>
 
 #ifndef EBUS_STRING_POOL_BUFFER_SIZE
-#define EBUS_STRING_POOL_BUFFER_SIZE 2048
+inline constexpr size_t string_pool_buffer_size = 2048;
+#else
+inline constexpr size_t string_pool_buffer_size = EBUS_STRING_POOL_BUFFER_SIZE;
 #endif
 
 #ifndef EBUS_STRING_POOL_MAX_STRINGS
-#define EBUS_STRING_POOL_MAX_STRINGS 255
+inline constexpr size_t string_pool_max_strings = 255;
+#else
+inline constexpr size_t string_pool_max_strings = EBUS_STRING_POOL_MAX_STRINGS;
 #endif
 
 // Interning pool for command strings. While a string is live the buffer
@@ -151,8 +155,8 @@ class StringPool {
   }
 
  private:
-  static constexpr size_t max_strings_ = EBUS_STRING_POOL_MAX_STRINGS;
-  static constexpr size_t buffer_size_ = EBUS_STRING_POOL_BUFFER_SIZE;
+  static constexpr size_t max_strings_ = string_pool_max_strings;
+  static constexpr size_t buffer_size_ = string_pool_buffer_size;
   static constexpr size_t slot_words_ = (max_strings_ + 7) / 8;
   static_assert(max_strings_ > 0 &&
                     max_strings_ <= std::numeric_limits<uint16_t>::max(),

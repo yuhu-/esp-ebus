@@ -27,7 +27,7 @@ inline constexpr size_t max_fields = COMMAND_MAX_FIELDS;
 #endif
 
 struct FieldRef {
-  uint8_t name_id = 0;
+  uint16_t name_id = 0;
   uint8_t profile_idx = 0;
   uint8_t position = 0;
   // Home Assistant - per-field (0 = no HA profile)
@@ -65,7 +65,7 @@ class Command {
   void setData(ebus::ByteView data);
 
   std::string_view getKey() const;
-  uint8_t getKeyId() const;
+  uint16_t getKeyId() const;
   std::string_view getName() const;
 
   // Compact telegram identity: zz + id (read) + wid (write).
@@ -218,8 +218,8 @@ class Command {
   uint32_t last_ = 0;
   PollSequence data_;
 
-  uint8_t key_id_ = 0;
-  uint8_t name_id_ = 0;
+  uint16_t key_id_ = 0;
+  uint16_t name_id_ = 0;
   uint8_t zz_ = 0;
   uint8_t id_len_ = 0;
   uint8_t id_[6] = {};

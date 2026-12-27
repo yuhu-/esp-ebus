@@ -1,3 +1,12 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+# Burning the hardware version eFuses
+
+Reference transcript of burning the hardware version bits into eFuse
+BLOCK3 (bits 252–254) with `espefuse`. This is an **irreversible**
+operation — the adapter's hardware revision is read from these fuses at
+boot.
+
+```
 $ espefuse.py --chip esp32c3 -p /dev/ttyACM0 burn_bit BLOCK3 252 253 254
 Warning: DEPRECATED: 'espefuse.py' is deprecated. Please use 'espefuse' instead. The '.py' suffix will be removed in a future major release.
 espefuse v5.1.0
@@ -19,3 +28,4 @@ BURN
 BURN BLOCK3  - OK (write block == read block)
 Reading updated eFuses...
 Successful.
+```

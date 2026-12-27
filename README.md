@@ -35,7 +35,7 @@ full-telegram TCP transactions on port 3336 and raw-telegram HTTP/MQTT APIs.
 Since 2026-12-27 `esp32-c3` builds the internal firmware — the former
 bridge variant was removed.
 
-Details: wiki [6. INTERNAL firmware](https://github.com/danielkucera/esp-ebus/wiki/6.-INTERNAL-firmware-current).
+Details: wiki [firmware guide](https://github.com/danielkucera/esp-ebus/wiki/6.-INTERNAL-firmware-current).
 For current HTTP/MQTT endpoint details, use the checked-in
 [`doc/api.md`](doc/api.md) contract.
 

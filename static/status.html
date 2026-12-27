@@ -156,9 +156,6 @@
         // first click (see loadView); nothing else is fetched.
         loadHealth();
 
-        // Support dump: same read-only endpoint set as dump_endpoints.sh
-        // (never POST/action endpoints). Tasks is fetched twice because
-        // CPU percent is delta-based and a single sample reads zero.
         document.getElementById('btnDump').addEventListener('click', async () => {
             const btn = document.getElementById('btnDump');
             btn.disabled = true;

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # API Contract
 
-Normative reference for the runtime interfaces of the INTERNAL firmware:
+Normative reference for the runtime interfaces of the firmware:
 HTTP values API, MQTT topics and payloads, the byte-stream TCP listeners
 (ports 3333–3335 and the full-telegram listener on 3336), cron writes,
 and Home Assistant discovery behavior. Curl
@@ -159,11 +159,11 @@ Validation error reasons are `invalid_hex`, `telegram_too_short`,
 
 ## TCP bridge listeners (ports 3333/3334/3335)
 
-Alongside the transaction-oriented listener, the INTERNAL firmware
+Alongside the transaction-oriented listener, the firmware
 exposes the raw bus as byte-stream TCP sockets for external eBUS tools
 (e.g. `ebusd`). Bus bytes are forwarded with arbitration, timing, and
 CRC handled on-device. Config keys `port_regular` / `port_readonly` /
-`port_enhanced` (fixed to 3333 / 3334 / 3335 in the INTERNAL firmware).
+`port_enhanced` (fixed to 3333 / 3334 / 3335).
 
 | Port | Client | Behavior |
 |---|---|---|
@@ -182,7 +182,7 @@ Full-telegram transactions offload bus timing, arbitration, CRC, and
 slave response collection to the adapter: on a 2400-baud half-duplex
 bus, Wi-Fi latency would otherwise disrupt arbitration windows, SYN
 cadence, and slave ACK timeouts. The `ebus` library opens a dedicated
-listener (`port_telegram`, fixed to `3336` in the INTERNAL firmware)
+listener (`port_telegram`, fixed to `3336`)
 that exchanges only complete, validated transactions — distinct from
 the byte-stream listeners on ports 3333/3334/3335.
 

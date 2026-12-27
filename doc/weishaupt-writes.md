@@ -1,6 +1,6 @@
 # Optional Weishaupt 5023 writes
 
-INTERNAL firmware supports the captured WCM-FS parameter-write format when a
+The firmware supports the captured WCM-FS parameter-write format when a
 command explicitly sets `"write_encoding": "weishaupt"`. Omit this property, or set
 it to `"simple"`, to preserve the existing write behavior: append the encoded
 value to `write_cmd` without modifying either byte sequence.

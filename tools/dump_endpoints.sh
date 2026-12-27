@@ -3,7 +3,7 @@
 # Dumps all relevant read-only API endpoints into one timestamped JSON file
 # for attaching to a debug session. Never calls POST/action endpoints.
 #
-# Usage: ./dump_endpoints.sh [host] [output-file]
+# Usage: ./tools/dump_endpoints.sh [host] [output-file]
 #   host defaults to esp-ebus.local, output defaults to
 #   ebus_dump_YYYYMMDD_HHMMSS.json in the current directory.
 # Run twice some minutes apart; diffing the two snapshots shows deltas

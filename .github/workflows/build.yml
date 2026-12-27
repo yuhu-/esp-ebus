@@ -60,7 +60,7 @@ jobs:
       run: mkdir release
     - name: Build v5.x
       run: pio run -e esp32-c3 ; cp .pio/build/esp32-c3/firmware.bin release/firmware-HW_v5.x-${GITHUB_SHA::6}.bin
-    - name: Check internal flash budget
+    - name: Check flash budget
       run: |
         python3 - <<'PY'
         from pathlib import Path
@@ -71,7 +71,7 @@ jobs:
         budget_bytes = 1800000
         print(f'esp32-c3 firmware.bin size: {size_bytes} bytes / {budget_bytes} bytes budget')
         if size_bytes > budget_bytes:
-            raise SystemExit(f'Internal firmware exceeds the flash budget: {size_bytes} > {budget_bytes}')
+            raise SystemExit(f'Firmware exceeds the flash budget: {size_bytes} > {budget_bytes}')
         PY
     - name: Assemble v5.x fullflash
       run: ./fullflash.sh esp32-c3 firmware-fullflash-HW_v5.x.bin ; mv firmware-fullflash-HW_v5.x.bin release/firmware-fullflash-HW_v5.x-${GITHUB_SHA::6}.bin

@@ -95,7 +95,7 @@ frame construction): [`doc/command-schema.md`](../doc/command-schema.md).
 - **`max`** *(float, optional)*: Override the profile's default max value for write validation (e.g. `20` for a setpoint with profile `data1c_celsius` default max=75).
 
 ## Files
-- `simulation.json`: Command definitions used when building in simulation mode (`esp32-c3-internal-simulation`).
+- `simulation.json`: Command definitions used when building in simulation mode (`esp32-c3-simulation`).
 
 ## Weishaupt WTC example
 

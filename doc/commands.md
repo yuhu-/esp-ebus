@@ -2,7 +2,7 @@
 # Device Commands
 
 `<device-ip>` is a placeholder for the adapter address (e.g. `192.168.1.9`).
-All examples target the `esp32-c3-internal` build.
+All examples target the `esp32-c3` build.
 
 ## Firmware update
 
@@ -11,14 +11,14 @@ All examples target the `esp32-c3-internal` build.
 python3 tools/espota.py \
   -i <device-ip> \
   -p 3232 \
-  -f .pio/build/esp32-c3-internal/firmware.bin \
+  -f .pio/build/esp32-c3/firmware.bin \
   --debug \
   --progress
 
 # Firmware upload via HTTP
 curl -X POST \
   -H "Content-Type: application/octet-stream" \
-  --data-binary @.pio/build/esp32-c3-internal/firmware.bin \
+  --data-binary @.pio/build/esp32-c3/firmware.bin \
   http://<device-ip>/api/v1/upgrade/upload
 ```
 

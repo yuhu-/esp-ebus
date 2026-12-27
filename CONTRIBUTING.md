@@ -127,7 +127,7 @@ rm -rf lib/ebus
 ln -s /path/to/ebus/lib/ebus lib/ebus
 ```
 
-**Important**: The `ebus` library's compile-time macros (defined in `lib/ebus/CMakeLists.txt` and `lib/ebus/include/ebus/detail/protocol_limits.hpp`) must be mirrored in `platformio.ini` `build_flags` for the `esp32-c3-internal` environment. Without this, the library silently falls back to its built-in defaults, causing mismatches.
+**Important**: The `ebus` library's compile-time macros (defined in `lib/ebus/CMakeLists.txt` and `lib/ebus/include/ebus/detail/protocol_limits.hpp`) must be mirrored in `platformio.ini` `build_flags` for the `esp32-c3` environment. Without this, the library silently falls back to its built-in defaults, causing mismatches.
 
 ### ebus Library Tests
 

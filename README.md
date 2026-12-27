@@ -28,9 +28,12 @@ It turns the adapter into a **network-connected eBUS interface** with TCP, MQTT,
 
 ### Firmware
 
-The `esp32-c3-internal` firmware is an autonomous eBUS participant: polls,
+The `esp32-c3` firmware is an autonomous eBUS participant: polls,
 commands, MQTT/HA on-device, no external software needed. It also provides
 full-telegram TCP transactions on port 3336 and raw-telegram HTTP/MQTT APIs.
+
+Since 2026-12-27 `esp32-c3` builds the internal firmware — the former
+bridge variant was removed.
 
 Details: wiki [6. INTERNAL firmware](https://github.com/danielkucera/esp-ebus/wiki/6.-INTERNAL-firmware-current).
 For current HTTP/MQTT endpoint details, use the checked-in
@@ -50,23 +53,23 @@ clone this repository, and run commands from the repository root.
 Build the firmware:
 
 ```bash
-pio run -e esp32-c3-internal
+pio run -e esp32-c3
 ```
 
 To flash over a connected serial port, set `upload_port` in
 `platformio.ini` if PlatformIO does not detect the port:
 
 ```bash
-pio run -e esp32-c3-internal --target upload
+pio run -e esp32-c3 --target upload
 ```
 
 The firmware can also be uploaded over OTA to `esp-ebus.local`:
 
 ```bash
-pio run -e esp32-c3-internal-ota --target upload
+pio run -e esp32-c3-ota --target upload
 ```
 
-The additional `esp32-c3-internal-simulation` environment enables virtual bus
+The additional `esp32-c3-simulation` environment enables virtual bus
 simulation. For command and HTTP API examples, see
 [`doc/commands.md`](doc/commands.md); the normative API contract in
 [`doc/api.md`](doc/api.md) and the command JSON schema in

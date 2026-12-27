@@ -55,8 +55,6 @@ def generate():
         "",
         "#pragma once",
         "",
-        "#if defined(EBUS_INTERNAL)",
-        "",
         '#include "app/ha_profile.hpp"',
         "",
         "namespace {",
@@ -98,28 +96,30 @@ def generate():
             pairs_str = ", ".join(
                 f'{{{item["key"]}, "{item["value"]}"}}' for item in kvp
             )
-            kvp_str = f'{{{{{pairs_str}}}}}'
+            kvp_str = f"{{{{{pairs_str}}}}}"
         else:
-            kvp_str = '{}'
+            kvp_str = "{}"
 
         lines.append(
             f'    {{"{name}", "{component}", "{device_class}", "{entity_category}", "{mode}", "{state_class}", {float(step)}f, {payload_on}, {payload_off}, {kvp_str}, {kv_count}, {default_key}}},'
         )
 
-    lines.extend([
-        "};",
-        "// clang-format on",
-        "}  // namespace",
-        "",
-        "#endif",
-        "",
-    ])
+    lines.extend(
+        [
+            "};",
+            "// clang-format on",
+            "}  // namespace",
+            "",
+        ]
+    )
 
     os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
     with open(OUTPUT_FILE, "w") as f:
         f.write("\n".join(lines))
 
-    print(f"Generated {OUTPUT_FILE} with {len(profiles)} HA profiles (base: {len(base_profiles)}, overlay: {len(overlay_profiles)})")
+    print(
+        f"Generated {OUTPUT_FILE} with {len(profiles)} HA profiles (base: {len(base_profiles)}, overlay: {len(overlay_profiles)})"
+    )
 
 
 generate()

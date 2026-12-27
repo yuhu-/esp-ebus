@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 #include "app/command_manager.hpp"
 
 #include <esp_littlefs.h>
@@ -1040,5 +1039,3 @@ void CommandManager::sweepStringPool() {
   }
   arena.sweep(field_marks, sizeof(field_marks));
 }
-
-#endif

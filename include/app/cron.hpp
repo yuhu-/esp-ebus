@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -62,5 +60,3 @@ class Cron {
 };
 
 extern Cron cron;
-
-#endif

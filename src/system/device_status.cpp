@@ -14,6 +14,8 @@
 #include <lessjson/json_writer.hpp>
 
 #include "app/app_limits.hpp"
+#include "app/command_manager.hpp"
+#include "app/cron.hpp"
 #include "app/mqtt.hpp"
 #include "app/mqtt_ha.hpp"
 #include "config/app_config.hpp"
@@ -27,27 +29,16 @@
 #include "system/logger.hpp"
 #include "system/system_monitor.hpp"
 
-#if !defined(EBUS_INTERNAL)
-#include "bridge/bus_type.hpp"
-#else
-#include "app/command_manager.hpp"
-#include "app/cron.hpp"
-#endif
-
 const AppConfig* DeviceStatus::config_ = nullptr;
 uint32_t DeviceStatus::reset_code_ = 0;
 EspOtaManager* DeviceStatus::esp_ota_manager_ = nullptr;
-#if defined(EBUS_INTERNAL)
 SystemMonitor* DeviceStatus::monitor_ = nullptr;
 Mqtt* DeviceStatus::mqtt_ = nullptr;
 MqttHA* DeviceStatus::mqtt_ha_ = nullptr;
-#endif
 
 namespace {
 
-#if defined(EBUS_INTERNAL)
 const AppConfig& statusConfig() { return DeviceStatus::config(); }
-#endif
 
 struct StatusInfo {
   static void toJson(lessjson::JsonWriter& writer) {
@@ -71,34 +62,12 @@ struct HeapStatus {
   }
 };
 
-#if !defined(EBUS_INTERNAL)
-struct ArbitrationInfo {
-  static void toJson(lessjson::JsonWriter& writer) {
-    auto scope = writer.objectScope();
-    writer.writeField("total", static_cast<int>(bus.nbr_arbitrations));
-    writer.writeField("restarts1", static_cast<int>(bus.nbr_restarts_1));
-    writer.writeField("restarts2", static_cast<int>(bus.nbr_restarts_2));
-    writer.writeField("won1", static_cast<int>(bus.nbr_won_1));
-    writer.writeField("won2", static_cast<int>(bus.nbr_won_2));
-    writer.writeField("lost1", static_cast<int>(bus.nbr_lost_1));
-    writer.writeField("lost2", static_cast<int>(bus.nbr_lost_2));
-    writer.writeField("late", static_cast<int>(bus.nbr_late));
-    writer.writeField("errors", static_cast<int>(bus.nbr_errors));
-  }
-};
-#endif
-
 struct FirmwareStatus {
   void toJson(lessjson::JsonWriter& writer) const {
     auto scope = writer.objectScope();
     writer.writeField("version", AUTO_VERSION);
     writer.writeField("build", __DATE__ " " __TIME__);
     writer.writeField("esp_idf_version", esp_get_idf_version());
-#if !defined(EBUS_INTERNAL)
-    writer.writeField("async", static_cast<bool>(USE_ASYNCHRONOUS));
-    writer.writeField("software_serial",
-                      static_cast<bool>(USE_SOFTWARE_SERIAL));
-#endif
     writer.writeField("unique_id", getUniqueId());
     writer.writeField("adapter_hw_version", getAdapterHwVersionString());
     writer.writeField("adapter_hw_version_raw", getAdapterHwVersionRaw());
@@ -120,7 +89,6 @@ struct ChipStatus {
   }
 };
 
-#if defined(EBUS_INTERNAL)
 struct EbusStatus {
   static void toJson(lessjson::JsonWriter& w) {
     auto obj_scope = w.objectScope();
@@ -161,7 +129,6 @@ struct SocketsStatus {
     w.writeField("max", CONFIG_LWIP_MAX_SOCKETS);
   }
 };
-#endif
 
 }  // namespace
 
@@ -179,7 +146,6 @@ void DeviceStatus::setEspOtaManager(EspOtaManager* manager) {
 
 EspOtaManager& DeviceStatus::espOtaManager() { return *esp_ota_manager_; }
 
-#if defined(EBUS_INTERNAL)
 void DeviceStatus::setMonitor(SystemMonitor* monitor) { monitor_ = monitor; }
 
 SystemMonitor& DeviceStatus::monitor() { return *monitor_; }
@@ -191,7 +157,6 @@ Mqtt& DeviceStatus::mqtt() { return *mqtt_; }
 void DeviceStatus::setMqttHa(MqttHA* mqtt_ha) { mqtt_ha_ = mqtt_ha; }
 
 MqttHA& DeviceStatus::mqttHa() { return *mqtt_ha_; }
-#endif
 
 void DeviceStatus::fetchStatus(const lessjson::JsonChunkVisitor& visitor) {
   lessjson::JsonWriter writer(visitor);
@@ -199,9 +164,6 @@ void DeviceStatus::fetchStatus(const lessjson::JsonChunkVisitor& visitor) {
   writer.writeField("status", StatusInfo{});
   writer.writeField("heap", HeapStatus{});
 
-#if !defined(EBUS_INTERNAL)
-  writer.writeField("arbitration", ArbitrationInfo{});
-#endif
   writer.writeField("firmware", FirmwareStatus{});
   writer.writeField("chip", ChipStatus{});
   {
@@ -209,7 +171,6 @@ void DeviceStatus::fetchStatus(const lessjson::JsonChunkVisitor& visitor) {
     appendWifiStatus(writer);
   }
 
-#if defined(EBUS_INTERNAL)
   {
     auto sntp_scope = writer.objectScope("sntp");
     appendSntpStatus(writer, statusConfig().sntp);
@@ -222,5 +183,4 @@ void DeviceStatus::fetchStatus(const lessjson::JsonChunkVisitor& visitor) {
   }
   writer.writeField("home_assistant", HaStatus{});
   writer.writeField("sockets", SocketsStatus{});
-#endif
 }

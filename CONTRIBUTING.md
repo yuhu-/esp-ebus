@@ -96,7 +96,7 @@ To maintain stability and security on the ESP32-C3, the application follows a se
 
 ### Host Tests (Catch2 + CMake)
 
-Host tests run on the development machine (no hardware required). The suite builds nine test executables (`api`, `app`, `bridge`, `config`, `http_utils`, `identity`, `logger`, `network`, `system`) with per-case CTest entries (via `catch_discover_tests`); test files mirror `src/` (`test_host/{api,app,bridge,config,http_utils,identity,logger,network,system}/`).
+Host tests run on the development machine (no hardware required). The suite builds eight test executables (`api`, `app`, `config`, `http_utils`, `identity`, `logger`, `network`, `system`) with per-case CTest entries (via `catch_discover_tests`); test files mirror `src/` (`test_host/{api,app,config,http_utils,identity,logger,network,system}/`).
 
 ```bash
 cmake -S test_host -B test_host/build

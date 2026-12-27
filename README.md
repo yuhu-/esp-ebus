@@ -20,22 +20,19 @@ It turns the adapter into a **network-connected eBUS interface** with TCP, MQTT,
 - 🔌 Connects to **eBUS heating systems** (Vaillant and other eBUS-compatible HVAC equipment)
 - 📡 Connects the physical eBUS line to a network over **Wi-Fi**
 - 🌍 Exposes eBUS traffic over **TCP sockets** compatible with tools like `ebusd`
-- 🔁 Supports full-telegram TCP transactions, plus raw-telegram HTTP/MQTT
-  pass-through in the INTERNAL variant
+- 🔁 Supports full-telegram TCP transactions plus raw-telegram HTTP/MQTT
+  pass-through
 - 📊 Publishes data to **MQTT** for smart home integration
 - 🏠 Supports **Home Assistant autodiscovery**
 - ⚙️ Provides a **web interface** for configuration and diagnostics
 
-### Two firmware variants
+### Firmware
 
-- **Bridge** (`esp32-c3`, default) — transparent bus interface for external
-  software like `ebusd` on another host. No autonomous participation.
-- **INTERNAL** (`esp32-c3-internal`) — autonomous participant: polls,
-  commands, MQTT/HA on-device, no external software needed. It also provides
-  full-telegram TCP transactions on port 3336 and raw-telegram HTTP/MQTT APIs.
+The `esp32-c3-internal` firmware is an autonomous eBUS participant: polls,
+commands, MQTT/HA on-device, no external software needed. It also provides
+full-telegram TCP transactions on port 3336 and raw-telegram HTTP/MQTT APIs.
 
-Details: wiki [5. Bridge mode](https://github.com/danielkucera/esp-ebus/wiki/5.-Bridge-mode) and
-[6. INTERNAL firmware](https://github.com/danielkucera/esp-ebus/wiki/6.-INTERNAL-firmware-current).
+Details: wiki [6. INTERNAL firmware](https://github.com/danielkucera/esp-ebus/wiki/6.-INTERNAL-firmware-current).
 For current HTTP/MQTT endpoint details, use the checked-in
 [`doc/api.md`](doc/api.md) contract.
 
@@ -50,38 +47,20 @@ contains the latest successful build from `master`.
 The project uses PlatformIO with the ESP-IDF framework. Install PlatformIO,
 clone this repository, and run commands from the repository root.
 
-Build the default network bridge firmware:
-
-```bash
-pio run -e esp32-c3
-```
-
-Build the standalone INTERNAL firmware instead:
+Build the firmware:
 
 ```bash
 pio run -e esp32-c3-internal
 ```
 
-To flash over a connected serial port, use the matching environment and set
-`upload_port` in `platformio.ini` if PlatformIO does not detect the port:
-
-```bash
-pio run -e esp32-c3 --target upload
-```
-
-or
+To flash over a connected serial port, set `upload_port` in
+`platformio.ini` if PlatformIO does not detect the port:
 
 ```bash
 pio run -e esp32-c3-internal --target upload
 ```
 
 The firmware can also be uploaded over OTA to `esp-ebus.local`:
-
-```bash
-pio run -e esp32-c3-ota --target upload
-```
-
-or
 
 ```bash
 pio run -e esp32-c3-internal-ota --target upload
@@ -128,7 +107,7 @@ Supported hardware revisions include multiple ESP32-based eBUS adapter boards ma
 - ✅ Designed for **real eBUS adapter hardware**
 - 🔓 Fully **open source**
 - ⚡ Low-power, always-on operation
-- 🔧 Flexible: bridge mode or INTERNAL standalone mode
+- 🔧 Standalone autonomous eBUS participant
 - 🧩 Compatible with existing eBUS tools and ecosystems
 
 ---

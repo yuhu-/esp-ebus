@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 
 #include "app/cron.hpp"
 
@@ -549,5 +548,3 @@ void Cron::tick() {
     }
   }
 }
-
-#endif

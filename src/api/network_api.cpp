@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/network_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #include <esp_timer.h>
 #include <esp_wifi.h>
 
@@ -153,5 +151,3 @@ esp_err_t NetworkApi::handleWifiScan(httpd_req_t* req) {
   esp_wifi_clear_ap_list();
   return response.finish();
 }
-
-#endif

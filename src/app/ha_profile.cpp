@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 #include "app/ha_profile.hpp"
 
 #include <algorithm>
@@ -28,5 +27,3 @@ uint8_t getHaProfileIndex(const HAProfile* p) {
   }
   return 0;
 }
-
-#endif

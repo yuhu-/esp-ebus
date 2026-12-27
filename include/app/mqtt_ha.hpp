@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
 #include <ebus/types.hpp>
 #include <functional>
 #include <string>
@@ -120,4 +119,3 @@ class MqttHA {
   static float getFieldMin(const Command* command, size_t field_idx);
   static float getFieldMax(const Command* command, size_t field_idx);
 };
-#endif

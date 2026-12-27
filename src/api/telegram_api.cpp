@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 
 #include "api/telegram_api.hpp"
 
@@ -167,5 +166,3 @@ bool TelegramApi::wait(uint32_t session_id, Telegram::Completion& completion) {
   *request = PendingRequest{};
   return completed;
 }
-
-#endif

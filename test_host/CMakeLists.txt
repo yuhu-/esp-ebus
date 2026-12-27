@@ -55,7 +55,6 @@ target_include_directories(host_test_settings INTERFACE
     ${EBUS_SOURCE_DIR}/include
 )
 target_compile_definitions(host_test_settings INTERFACE
-    EBUS_INTERNAL=1
     EBUS_SIMULATION=0
     ESP32=1
     AUTO_VERSION="host-test"
@@ -233,26 +232,6 @@ target_link_libraries(logger_tests PRIVATE
     Catch2::Catch2WithMain
 )
 
-add_executable(bridge_tests
-    ${PROJECT_ROOT}/src/bridge/arbitration.cpp
-    ${PROJECT_ROOT}/src/bridge/bus_type.cpp
-    ${PROJECT_ROOT}/src/bridge/client.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/bridge/arbitration_tests.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/bridge/client_protocol_tests.cpp
-)
-target_include_directories(bridge_tests BEFORE PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/mocks/bridge
-)
-target_include_directories(bridge_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/mocks
-    ${PROJECT_ROOT}/include
-    ${EBUS_SOURCE_DIR}/include
-)
-target_compile_definitions(bridge_tests PRIVATE USE_ASYNCHRONOUS=0)
-target_link_libraries(bridge_tests PRIVATE
-    Catch2::Catch2WithMain
-)
-
 add_executable(identity_tests
     ${PROJECT_ROOT}/src/system/adapter_version.cpp
     ${PROJECT_ROOT}/src/system/device_identity.cpp
@@ -293,6 +272,5 @@ if(NOT DISABLE_CATCH_DISCOVERY)
   catch_discover_tests(system_tests)
   catch_discover_tests(http_utils_tests)
   catch_discover_tests(logger_tests)
-  catch_discover_tests(bridge_tests)
   catch_discover_tests(identity_tests)
 endif()

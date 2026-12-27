@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -271,4 +270,3 @@ class Mqtt {
 // Writes fields only: the caller opens the named object scope.
 void appendMqttStatus(lessjson::JsonWriter& writer,
                       const AppConfig::Mqtt& mqtt_config);
-#endif

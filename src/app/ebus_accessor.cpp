@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/ebus_accessor.hpp"
 
-#if defined(EBUS_INTERNAL)
 #include "system/logger.hpp"
 
 static ebus::EbusConfig s_config;
@@ -101,6 +100,4 @@ void startEbusSimulation() {
   esp_timer_create(&args, &sim_timer_handle);
   esp_timer_start_periodic(sim_timer_handle, 1000000);
 }
-#endif
-
 #endif

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/system_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #if __has_include("app/build_info_gen.hpp")
 #include "app/build_info_gen.hpp"
 #endif
@@ -261,5 +259,3 @@ esp_err_t SystemApi::handleTasks(httpd_req_t* req) {
   }
   return response.finish();
 }
-
-#endif

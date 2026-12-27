@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/metrics_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #include "app/ebus_accessor.hpp"
 #include "network/http.hpp"
 #include "network/http_utils.hpp"
@@ -55,5 +53,3 @@ esp_err_t MetricsApi::handleBreakerReset(httpd_req_t* req) {
   HttpUtils::sendSuccessResponse(req, "breaker_reset");
   return ESP_OK;
 }
-
-#endif

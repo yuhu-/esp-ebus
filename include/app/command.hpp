@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <ebus/data_types.hpp>
 #include <ebus/static_vector.hpp>
 #include <ebus/types.hpp>
@@ -255,5 +253,3 @@ class Command {
   uint16_t fields_offset_ = 0;
   uint8_t fields_count_ = 0;
 };
-
-#endif

@@ -35,7 +35,7 @@ bool registerUri(const char* uri, httpd_method_t method,
   return true;
 }
 
-void setupHttpHandlers() {}
+void setupHttpHandlers(MqttHA&) {}
 void setupHttpFallbackHandlers() {}
 
 namespace HttpUtils {

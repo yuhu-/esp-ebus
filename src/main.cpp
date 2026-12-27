@@ -7,16 +7,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ebus/controller.hpp>
 #include <string_view>
 
 #include "app/app.hpp"
 #include "config/config_manager.hpp"
 #include "system/device_status.hpp"
 #include "system/logger.hpp"
-
-#if defined(EBUS_INTERNAL)
-#include <ebus/controller.hpp>
-#endif
 
 ConfigManager config_manager;
 
@@ -26,7 +23,6 @@ extern "C" void app_main(void) {
 
   logger.info("Starting esp-ebus adapter version " AUTO_VERSION);
 
-#if defined(EBUS_INTERNAL)
   // Connect library logger to app logger. Runs on the caller's task
   // (often the bus thread): no printf/snprintf here, prefix by hand.
   ebus::Controller::setLogSink([](ebus::LogLevel level, std::string_view msg) {
@@ -51,7 +47,6 @@ extern "C" void app_main(void) {
         break;
     }
   });
-#endif
 
   DeviceStatus::setResetCode((uint32_t)esp_rom_get_reset_reason(0));
 

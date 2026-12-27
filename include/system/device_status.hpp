@@ -6,11 +6,9 @@
 
 struct AppConfig;
 
-#if defined(EBUS_INTERNAL)
 class SystemMonitor;
 class Mqtt;
 class MqttHA;
-#endif
 class EspOtaManager;
 
 /**
@@ -22,24 +20,16 @@ class DeviceStatus {
   static void setConfig(const AppConfig* config);
   static void setResetCode(uint32_t code);
   static void setEspOtaManager(EspOtaManager* manager);
-#if defined(EBUS_INTERNAL)
   static void setMqtt(Mqtt* mqtt);
   static void setMqttHa(MqttHA* mqtt_ha);
-#endif
-#if defined(EBUS_INTERNAL)
   static void setMonitor(SystemMonitor* monitor);
-#endif
 
   static const AppConfig& config();
   static uint32_t resetCode();
   static EspOtaManager& espOtaManager();
-#if defined(EBUS_INTERNAL)
   static Mqtt& mqtt();
   static MqttHA& mqttHa();
-#endif
-#if defined(EBUS_INTERNAL)
   static SystemMonitor& monitor();
-#endif
 
   static void fetchStatus(const lessjson::JsonChunkVisitor& visitor);
 
@@ -47,9 +37,7 @@ class DeviceStatus {
   static const AppConfig* config_;
   static uint32_t reset_code_;
   static EspOtaManager* esp_ota_manager_;
-#if defined(EBUS_INTERNAL)
   static Mqtt* mqtt_;
   static MqttHA* mqtt_ha_;
   static SystemMonitor* monitor_;
-#endif
 };

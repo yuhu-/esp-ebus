@@ -93,11 +93,7 @@ bool registerUri(const char* uri, httpd_method_t method,
   return HttpUtils::registerRoute(config_server, uri, method, handler);
 }
 
-#if defined(EBUS_INTERNAL)
 void setupHttpHandlers(MqttHA& mqtt_ha) {
-#else
-void setupHttpHandlers() {
-#endif
   if (config_server != nullptr) return;
 
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -133,7 +129,6 @@ void setupHttpHandlers() {
   static AdcApi adc_api(adc);
   adc_api.registerHandlers(config_server);
 
-#if defined(EBUS_INTERNAL)
   static CommandsApi commands_api(command_manager, mqtt_ha);
   commands_api.registerHandlers(config_server);
 
@@ -159,8 +154,6 @@ void setupHttpHandlers() {
 
   static LogsApi logs_api(logger);
   logs_api.registerHandlers(config_server);
-
-#endif
 
   registerUri("/restart", HTTP_POST, handleRestart);
 }  // namespace

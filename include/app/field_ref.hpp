@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <cstddef>
 #include <ebus/static_vector.hpp>
 
@@ -34,5 +32,3 @@ struct FieldRef {
 
 using FieldVector = ebus::StaticVector<FieldRef, max_fields>;
 }  // namespace command_types
-
-#endif

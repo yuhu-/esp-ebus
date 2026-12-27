@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 
 #include "network/sntp.hpp"
 
@@ -72,5 +71,3 @@ void appendSntpStatus(lessjson::JsonWriter& writer,
   }
   writer.writeField("timezone", sntp.timezone.c_str());
 }
-
-#endif

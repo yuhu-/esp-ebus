@@ -49,8 +49,8 @@
         let currentView = 'health';
         const availability = {};
         // Lazy probe: the first click on a button both checks availability
-        // (hides the button on bridge builds) and renders the response —
-        // one GET, no 5-way salvo on page open.
+        // (hides the button if the endpoint is unavailable) and renders
+        // the response — one GET, no 5-way salvo on page open.
         async function loadView(name, btn, container, path, render) {
             currentView = name;
             if (availability[btn] === false) return;

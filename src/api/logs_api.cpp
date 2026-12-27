@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/logs_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #include <esp_timer.h>
 
 #include <cstdint>
@@ -111,5 +109,3 @@ esp_err_t LogsApi::handleTap(httpd_req_t* req) {
       since_millis);
   return response.finish();
 }
-
-#endif

@@ -7,11 +7,8 @@
 #include "app/mqtt.hpp"
 #include "app/mqtt_ha.hpp"
 #include "config/app_config.hpp"
-
-#if defined(EBUS_INTERNAL)
-#include "system/system_monitor.hpp"
-#endif
 #include "system/esp_ota_manager.hpp"
+#include "system/system_monitor.hpp"
 #include "system/upgrade_manager.hpp"
 
 class ConfigManager;
@@ -51,11 +48,9 @@ class App {
 #if EBUS_ENABLE_OTA
   EspOtaManager esp_ota_manager_;
 #endif
-#if defined(EBUS_INTERNAL)
   Mqtt mqtt_;
   MqttHA mqtt_ha_;
   SystemMonitor monitor_;
-#endif
 
   // Init phases, executed in order by begin(). Each phase owns one slice of
   // the former app_main inline sequence; begin() short-circuits on failure.
@@ -68,10 +63,8 @@ class App {
   void initHttp();
   bool startTasks();
 
-#if defined(EBUS_INTERNAL)
   // WiFi STA-IP callback trampoline (C function pointer → member).
   void onStaIpAssigned(const std::string& ip_address);
-#endif
 
   ConfigManager& config_manager_;
   AppConfig config_;

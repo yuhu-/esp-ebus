@@ -33,7 +33,7 @@ def load_profiles(path):
 def generate():
     # Load base profiles
     base_profiles = load_profiles(BASE_JSON)
-    
+
     # Load user overlay (extends base)
     overlay_profiles = load_profiles(OVERLAY_JSON)
 
@@ -54,8 +54,6 @@ def generate():
         "// Generated from profiles/data_profiles.json + data_profiles_user.json by scripts/generate_data_profiles.py",
         "",
         "#pragma once",
-        "",
-        "#if defined(EBUS_INTERNAL)",
         "",
         '#include "app/data_profile.hpp"',
         "",
@@ -79,20 +77,22 @@ def generate():
             f'    {{"{name}", "{datatype}", "{unit}", {float(divider)}f, {digits}, {float(min_val)}f, {float(max_val)}f}},'
         )
 
-    lines.extend([
-        "};",
-        "// clang-format on",
-        "}  // namespace",
-        "",
-        "#endif",
-        "",
-    ])
+    lines.extend(
+        [
+            "};",
+            "// clang-format on",
+            "}  // namespace",
+            "",
+        ]
+    )
 
     os.makedirs(os.path.dirname(OUTPUT_FILE), exist_ok=True)
     with open(OUTPUT_FILE, "w") as f:
         f.write("\n".join(lines))
 
-    print(f"Generated {OUTPUT_FILE} with {len(profiles)} data profiles (base: {len(base_profiles)}, overlay: {len(overlay_profiles)})")
+    print(
+        f"Generated {OUTPUT_FILE} with {len(profiles)} data profiles (base: {len(base_profiles)}, overlay: {len(overlay_profiles)})"
+    )
 
 
 generate()

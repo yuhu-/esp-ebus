@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 #include "app/command.hpp"
 
 #include <algorithm>
@@ -1758,5 +1757,3 @@ void Command::setLegacyWriteCmd(ebus::ByteView bytes) {
   if (tail > 0) std::memcpy(wid_ + 2, bytes.data() + 4, tail);
   wid_len_ = static_cast<uint8_t>(2 + tail);
 }
-
-#endif

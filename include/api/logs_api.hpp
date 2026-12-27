@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <esp_http_server.h>
 
 #include "system/logger.hpp"
@@ -23,5 +21,3 @@ class LogsApi {
   static esp_err_t handleLogsTimeRelation(httpd_req_t* req);
   static esp_err_t handleTap(httpd_req_t* req);
 };
-
-#endif

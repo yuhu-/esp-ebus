@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/devices_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #include "app/ebus_accessor.hpp"
 #include "network/http.hpp"
 #include "network/http_utils.hpp"
@@ -52,5 +50,3 @@ esp_err_t DevicesApi::handleDevicesScanFull(httpd_req_t* req) {
   HttpUtils::sendSuccessResponse(req, "scan_full", "initiated");
   return ESP_OK;
 }
-
-#endif

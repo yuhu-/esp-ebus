@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -201,5 +199,3 @@ class StringPool {
   uint16_t buffer_offset_ = 0;
   uint16_t generation_ = 0;
 };
-
-#endif

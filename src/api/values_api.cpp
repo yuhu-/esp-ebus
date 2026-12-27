@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/values_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #include <cstdio>
 #include <ebus/priority.hpp>
 #include <lessjson/json_reader.hpp>
@@ -159,5 +157,3 @@ esp_err_t ValuesApi::handleValuesRead(httpd_req_t* req) {
   }
   return ESP_OK;
 }
-
-#endif

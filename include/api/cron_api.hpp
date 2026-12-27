@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <esp_http_server.h>
 
 #include "app/cron.hpp"
@@ -24,5 +22,3 @@ class CronApi {
   static esp_err_t handleCronSave(httpd_req_t* req);
   static esp_err_t handleCronLoad(httpd_req_t* req);
 };
-
-#endif

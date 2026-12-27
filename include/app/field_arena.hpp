@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -112,5 +110,3 @@ class FieldArena {
   command_types::FieldRef slots_[capacity_] = {};
   uint8_t used_bits_[mark_bytes_] = {};
 };
-
-#endif

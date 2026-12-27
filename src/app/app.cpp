@@ -8,7 +8,14 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <ebus/priority.hpp>
 
+#include "api/telegram_api.hpp"
+#include "app/command_manager.hpp"
+#include "app/cron.hpp"
+#include "app/ebus_accessor.hpp"
+#include "app/mqtt.hpp"
+#include "app/mqtt_ha.hpp"
 #include "config/app_config_loader.hpp"
 #include "config/config_manager.hpp"
 #include "hardware/board_control.hpp"
@@ -24,22 +31,8 @@
 #include "system/device_status.hpp"
 #include "system/esp_ota_manager.hpp"
 #include "system/logger.hpp"
-#include "system/upgrade_manager.hpp"
-
-#if defined(EBUS_INTERNAL)
-#include <ebus/priority.hpp>
-
-#include "api/telegram_api.hpp"
-#include "app/command_manager.hpp"
-#include "app/cron.hpp"
-#include "app/ebus_accessor.hpp"
-#include "app/mqtt.hpp"
-#include "app/mqtt_ha.hpp"
 #include "system/system_monitor.hpp"
-#else
-#include "bridge/bus_type.hpp"
-#include "bridge/client.hpp"
-#endif
+#include "system/upgrade_manager.hpp"
 
 App* App::instance_ = nullptr;
 
@@ -58,9 +51,8 @@ bool App::begin() {
   // configuration and (unconditional) LittleFS init return false above.
   if (!initServices()) return false;
   initHttp();
-  // cppcheck-suppress knownConditionTrueFalse -- reachable in bridge mode:
-  // client runtime fails on socket/task creation (single-TU analysis with
-  // EBUS_INTERNAL only sees the always-true branch).
+  // cppcheck-suppress knownConditionTrueFalse -- startTasks() is
+  // currently infallible; the guard is kept as defense in depth.
   if (!startTasks()) return false;
   return true;
 }
@@ -76,10 +68,6 @@ void App::initPlatform() {
   } else {
     WifiNetworkManager::setStatusLedPin(3);
   }
-
-#if !defined(EBUS_INTERNAL)
-  bus.begin();
-#endif
 
   disableTX();
 
@@ -100,7 +88,6 @@ void App::initNetwork() {
   startCaptiveDns();
 }
 
-#if defined(EBUS_INTERNAL)
 void App::onStaIpAssigned(const std::string& ip_address) {
   if (ip_address.empty()) return;
 
@@ -111,15 +98,13 @@ void App::onStaIpAssigned(const std::string& ip_address) {
     Mqtt::publishComponentDiscovery();
   }
 }
-#endif
 
 bool App::initServices() {
   setPwm(config_.pwm.value);
-#if defined(EBUS_INTERNAL) && defined(PWM_PIN)
+#if defined(PWM_PIN)
   getEbusController().resetMetrics();
 #endif
 
-#if defined(EBUS_INTERNAL)
   if (config_.sntp.enabled) {
     initSntp(config_.sntp);
     setTimezone(config_.sntp);
@@ -173,15 +158,12 @@ bool App::initServices() {
       [](const std::string& ip_address) {
         if (App* app = App::instance()) app->onStaIpAssigned(ip_address);
       });
-#endif
 
 #if EBUS_ENABLE_OTA
   esp_ota_manager_.begin();
 #endif
 
   enableTX();
-
-#if defined(EBUS_INTERNAL)
 
 #if defined(EBUS_SIMULATION)
   logger.info("Running in eBUS simulation mode");
@@ -414,11 +396,9 @@ bool App::initServices() {
     return false;
   }
 
-#if defined(EBUS_INTERNAL)
   // Emergency recovery: uncomment to wipe commands.json on boot
   // std::remove("/littlefs/commands.json");
   // std::remove("/littlefs/commands.json.tmp");
-#endif
 
   command_manager
       .loadCommands();  // Automatically registers poll items via the callback
@@ -428,17 +408,10 @@ bool App::initServices() {
   cron.start();
 
   return true;
-#else
-  return true;
-#endif
 }
 
 void App::initHttp() {
-#if defined(EBUS_INTERNAL)
   setupHttpHandlers(mqtt_ha_);
-#else
-  setupHttpHandlers();
-#endif
   ConfigManager::registerHandlers();
   HttpUtils::setCustomHeaders(std::string(config_.http.headers.c_str()));
   upgrade_manager_.begin();
@@ -450,16 +423,8 @@ void App::initHttp() {
 }
 
 bool App::startTasks() {
-#if defined(EBUS_INTERNAL)
   mqtt_.startTask();
   return true;
-#else
-  if (!startClientRuntime()) {
-    logger.error("Failed to start client runtime");
-    return false;
-  }
-  return true;
-#endif
 }
 
 bool App::loadConfig() {
@@ -512,7 +477,6 @@ void App::loop() {
 }
 
 void App::stop() {
-#if defined(EBUS_INTERNAL)
   // CRITICAL: Stop MQTT first and wait for task to fully exit
   // This prevents the MQTT task from accessing eBUS/Cron/SystemMonitor
   // resources while they are being stopped
@@ -524,7 +488,4 @@ void App::stop() {
   monitor_.stop();
 
   vTaskDelay(pdMS_TO_TICKS(500));
-#else
-  stopClientRuntime();
-#endif
 }

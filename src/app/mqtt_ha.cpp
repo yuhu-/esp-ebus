@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 #include "app/mqtt_ha.hpp"
 
 #include <algorithm>
@@ -730,5 +729,3 @@ float MqttHA::getFieldMax(const Command* command, size_t field_idx) {
   if (!command || field_idx >= command->getFieldCount()) return 0.0f;
   return command->getFieldMax(field_idx);
 }
-
-#endif

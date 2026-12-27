@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <cstddef>
 #include <cstdint>
 #include <ebus/callbacks.hpp>
@@ -33,5 +31,3 @@ void writeTransaction(lessjson::JsonWriter& writer,
                       const Completion& completion);
 
 }  // namespace Telegram
-
-#endif

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/commands_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
@@ -395,5 +393,3 @@ esp_err_t CommandsApi::handleCommandsWipe(httpd_req_t* req) {
   }
   return ESP_OK;
 }
-
-#endif

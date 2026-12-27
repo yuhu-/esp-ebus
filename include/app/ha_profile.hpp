@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <array>
 #include <ebus/types.hpp>
 #include <string>
@@ -30,5 +28,3 @@ struct HAProfile {
 const HAProfile* findHAProfile(std::string_view name);
 const HAProfile* getHAProfileByIndex(uint8_t idx);
 uint8_t getHaProfileIndex(const HAProfile* p);
-
-#endif

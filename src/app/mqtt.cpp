@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 #include "app/mqtt.hpp"
 
 #include <esp_heap_caps.h>
@@ -1117,5 +1116,3 @@ void appendMqttStatus(lessjson::JsonWriter& writer,
   writer.writeField("connected", Mqtt::instance_ != nullptr &&
                                      Mqtt::instance_->isConnected());
 }
-
-#endif

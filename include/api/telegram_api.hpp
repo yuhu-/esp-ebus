@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <esp_http_server.h>
 
 #include <array>
@@ -40,5 +38,3 @@ class TelegramApi {
   uint32_t submit(std::string_view hex, std::string_view& error);
   bool wait(uint32_t session_id, Telegram::Completion& completion);
 };
-
-#endif

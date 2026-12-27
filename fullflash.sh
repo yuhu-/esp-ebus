@@ -3,7 +3,7 @@
 
 set -eu
 
-ENV_NAME="${1:-esp32-c3}"
+ENV_NAME="${1:-esp32-c3-internal}"
 OF="${2:-firmware-fullflash-HW_v5.x.bin}"
 
 tr '\0' '\377' < /dev/zero | dd bs=1 count=$((0x10000)) of="$OF"

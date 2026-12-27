@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 #include "system/system_monitor.hpp"
 
 #include <esp_timer.h>
@@ -503,5 +502,3 @@ void SystemMonitor::logSummary() {
     logger.debug(std::string_view(buf, static_cast<size_t>(n)));
   }
 }
-
-#endif

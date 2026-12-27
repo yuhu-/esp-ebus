@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if defined(EBUS_INTERNAL)
 
 #include "app/telegram.hpp"
 
@@ -56,4 +55,3 @@ void writeTransaction(lessjson::JsonWriter& writer,
 }
 
 }  // namespace Telegram
-#endif

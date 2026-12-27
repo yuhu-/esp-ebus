@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -102,5 +100,3 @@ class SystemMonitor {
   size_t heap_trend_count_ = 0;
   app::detail::MonitorSchedule schedule_;
 };
-
-#endif

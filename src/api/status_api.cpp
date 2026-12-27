@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/status_api.hpp"
 
+#include <esp_timer.h>
+
 #include "network/http.hpp"
 #include "network/http_utils.hpp"
-
-#if defined(EBUS_INTERNAL)
-#include <esp_timer.h>
 
 #if __has_include("app/build_info_gen.hpp")
 #include "app/build_info_gen.hpp"
@@ -18,7 +17,6 @@
 #include "network/wifi_network_manager.hpp"
 #include "system/device_status.hpp"
 #include "system/logger.hpp"
-#endif
 
 namespace {
 
@@ -33,9 +31,7 @@ bool StatusApi::registerHandlers(httpd_handle_t server) {
   if (server == nullptr) return false;
 
   registerUri("/status", HTTP_GET, handleStatusPage);
-#if defined(EBUS_INTERNAL)
   registerUri("/api/v1/health", HTTP_GET, handleHealth);
-#endif
 
   return true;
 }
@@ -44,8 +40,6 @@ esp_err_t StatusApi::handleStatusPage(httpd_req_t* req) {
   HttpUtils::sendResponse(req, "200 OK", "text/html", status_html_start);
   return ESP_OK;
 }
-
-#if defined(EBUS_INTERNAL)
 
 esp_err_t StatusApi::handleHealth(httpd_req_t* req) {
   HttpUtils::ChunkedResponse response(req);
@@ -96,5 +90,3 @@ esp_err_t StatusApi::handleHealth(httpd_req_t* req) {
   }
   return response.finish();
 }
-
-#endif

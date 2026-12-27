@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <lessjson/json_writer.hpp>
 
 #include "config/app_config.hpp"
@@ -15,5 +13,3 @@ void setTimezone(const AppConfig::Sntp& sntp);
 // Writes fields only: the caller opens the named object scope.
 void appendSntpStatus(lessjson::JsonWriter& writer,
                       const AppConfig::Sntp& sntp);
-
-#endif

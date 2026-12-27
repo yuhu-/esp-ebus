@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
-
 #include <ctime>
 #include <string>
 #include <string_view>
@@ -23,5 +21,3 @@ bool matchSchedule(const std::string& schedule, const tm& local_time);
 std::string validateRule(const Cron::Rule& rule, CommandManager& commands);
 
 }  // namespace app::detail::cron
-
-#endif

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/cron_api.hpp"
 
-#if defined(EBUS_INTERNAL)
-
 #include <lessjson/json_reader.hpp>
 
 #include "app/cron.hpp"
@@ -120,5 +118,3 @@ esp_err_t CronApi::handleCronLoad(httpd_req_t* req) {
   }
   return ESP_OK;
 }
-
-#endif

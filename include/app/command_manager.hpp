@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#if defined(EBUS_INTERNAL)
 #include <ebus.hpp>
 #include <ebus/types.hpp>
 #include <functional>
@@ -120,4 +119,3 @@ class CommandManager {
 };
 
 extern CommandManager command_manager;
-#endif

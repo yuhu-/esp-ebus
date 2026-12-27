@@ -87,7 +87,7 @@ curl -X POST \
 The HTTP and MQTT forms accept `ZZ PB SB NN [Data]`; the adapter supplies
 its own source address and generates the CRC. HTTP waits for the transaction
 result; MQTT publishes it asynchronously to `telegram/received`. Full contract:
-[`doc/api.md`](api.md#post-apiv1apptelegramsends).
+[`doc/api.md`](api.md#post-apiv1apptelegramsend).
 
 ```bash
 curl -X POST \

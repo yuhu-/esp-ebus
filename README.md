@@ -5,7 +5,7 @@ ESP-based Wi-Fi firmware for eBUS adapter hardware
 
 **Warning: Do not power your adapter from a power supply on eBus terminals - you will burn the transmit circuit (receive may still work)!**
 
-To get more info navigate to [wiki](https://github.com/danielkucera/esp-ebus/wiki)
+To get more info navigate to the [documentation](doc/README.md).
 
 `esp-ebus` is an open-source firmware for [EBUS to WiFi Adapter Module](https://danman.eu/ebus-adapter).  
 It turns the adapter into a **network-connected eBUS interface** with TCP, MQTT, HTTP, and Home Assistant support — suitable for monitoring and controlling eBUS-based heating systems.
@@ -35,7 +35,7 @@ full-telegram TCP transactions on port 3336 and raw-telegram HTTP/MQTT APIs.
 Since 2026-12-27 `esp32-c3` builds the internal firmware — the former
 bridge variant was removed.
 
-Details: wiki [firmware guide](https://github.com/danielkucera/esp-ebus/wiki/6.-INTERNAL-firmware-current).
+Details: [firmware guide](doc/guide/firmware.md).
 For current HTTP/MQTT endpoint details, use the checked-in
 [`doc/api.md`](doc/api.md) contract.
 

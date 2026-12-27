@@ -7,8 +7,9 @@ HTTP values API, MQTT topics and payloads, the byte-stream TCP listeners
 and Home Assistant discovery behavior. Curl
 recipes are in
 [`doc/commands.md`](commands.md); the command JSON schema in
-[`doc/command-schema.md`](command-schema.md). Wiki pages are narrative
-guides and may lag — this file and the code it documents ship together.
+[`doc/command-schema.md`](command-schema.md). The narrative guides in
+[`doc/guide/`](guide/) may lag — this file and the code it documents
+ship together.
 
 ## Channel rule
 

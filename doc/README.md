@@ -16,6 +16,7 @@ Two kinds of documents live here:
 | [`command-schema.md`](command-schema.md) | Command JSON: top-level keys, input forms, frame/NN construction, `fields[]`, limits, examples. |
 | [`commands.md`](commands.md) | Curl-level recipes: firmware update, command upload, reads, writes, raw telegrams, scans, restart. |
 | [`datatype_mapping.md`](datatype_mapping.md) | eBUS data types ↔ app data profiles ↔ sentinel/rendering rules. |
+| [`command_flow.md`](command_flow.md) | App ↔ library split: enqueue paths, mechanism-vs-policy ownership, known seams. |
 | [`weishaupt-writes.md`](weishaupt-writes.md) | Optional Weishaupt 5023 parameter-write encoding. |
 
 ## Guides

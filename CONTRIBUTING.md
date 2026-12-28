@@ -62,6 +62,14 @@ To maintain stability and security on the ESP32-C3, the application follows a se
 
 ## Key Components
 
+**Placement principle:** library = protocol mechanism, app = product
+policy, tool = dev-time translator. The library decides what the
+protocol means, the app decides what the product does with it, the
+tool translates the upstream corpus into the app's inputs — when new
+code has no obvious home, decide by who answers "what does this mean?".
+Runtime traffic across that boundary is mapped in
+[`doc/command_flow.md`](doc/command_flow.md).
+
 *   **ebus Library (`lib/ebus`)**: The core eBUS protocol stack, handling bus communication, arbitration, message processing, and scheduling.
 *   **CommandManager (`include/app/command_manager.hpp`, `src/app/command_manager.cpp`)**: Manages eBUS command configurations and their associated data, including persistence to LittleFS.
 *   **Mqtt (`include/app/mqtt.hpp`, `src/app/mqtt.cpp`)**: Handles MQTT communication for publishing values and receiving commands.

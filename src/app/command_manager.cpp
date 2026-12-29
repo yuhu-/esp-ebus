@@ -247,7 +247,7 @@ int64_t CommandManager::loadCommandsFrom(const char* path) {
 
   deserializeCommands(file);
   std::fclose(file);
-  return static_cast<int64_t>(command_manager.getCommandCount());
+  return static_cast<int64_t>(this->getCommandCount());
 }
 
 int64_t CommandManager::saveCommands() const {
@@ -830,8 +830,11 @@ void CommandManager::clearFieldOverrides() {
 }
 
 void CommandManager::deserializeCommands(FILE* file) {
-  constexpr size_t reader_buf_size = 1536;
-  constexpr size_t row_buf_size = 1024;
+  // Sized for the longest real command object (2,259 B measured in the
+  // generator corpus) plus slack: a longer element aborts the load via
+  // the needsMoreData guard below instead of parsing a truncated row.
+  constexpr size_t reader_buf_size = 2560;
+  constexpr size_t row_buf_size = 2560;
   constexpr size_t chunk_size = 512;
 
   static char reader_buf[reader_buf_size];
@@ -909,6 +912,18 @@ void CommandManager::deserializeCommands(FILE* file) {
       break;
     }
 
+    if (row_sv.size() + 1 > row_buf_size) {
+      // Defensive: the reader buffer is equally sized, so only a row
+      // filling it exactly cannot be copied with its terminator. Never
+      // truncate silently — a cut JSON object would parse as garbage.
+      rows_clean = false;
+      char warn_buf[96];
+      snprintf(warn_buf, sizeof(warn_buf),
+               "CommandManager: command row too long (%u bytes), skipped",
+               static_cast<unsigned>(row_sv.size()));
+      logger.warn(warn_buf);
+      continue;
+    }
     size_t copy_len =
         row_sv.size() < row_buf_size ? row_sv.size() : row_buf_size - 1;
     std::memcpy(row_buf, row_sv.data(), copy_len);

@@ -1,0 +1,1134 @@
+[
+  {
+    "key": "26.vr_71_021",
+    "name": "SetActorState",
+    "zz": "26",
+    "pbsb": "",
+    "wpbsb": "b523",
+    "wdx": "05",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "r1",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "r2",
+        "profile": "uint8",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "r3",
+        "profile": "uint8",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "r4",
+        "profile": "uint8",
+        "position": 4,
+        "ha_profile": ""
+      },
+      {
+        "name": "r5",
+        "profile": "uint8",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "r6",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": ""
+      },
+      {
+        "name": "r7",
+        "profile": "uint8",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "r8",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": ""
+      },
+      {
+        "name": "r9",
+        "profile": "uint8",
+        "position": 9,
+        "ha_profile": ""
+      },
+      {
+        "name": "r10",
+        "profile": "uint8",
+        "position": 10,
+        "ha_profile": ""
+      },
+      {
+        "name": "r11",
+        "profile": "uint8",
+        "position": 11,
+        "ha_profile": ""
+      },
+      {
+        "name": "r12",
+        "profile": "uint8",
+        "position": 12,
+        "ha_profile": ""
+      },
+      {
+        "name": "Rx",
+        "profile": "hex2",
+        "position": 13,
+        "ha_profile": ""
+      }
+    ]
+  },
+  {
+    "key": "08.hmu.hw5103_006",
+    "name": "SetMode",
+    "zz": "08",
+    "pbsb": "b510",
+    "dx": "00",
+    "wpbsb": "b510",
+    "wdx": "00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "hcmode",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "flowtempdesired",
+        "profile": "data1c_celsius",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwctempdesired",
+        "profile": "data1c_celsius",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwcflowtempdesired",
+        "profile": "uint8_celsius",
+        "position": 4,
+        "ha_profile": "",
+        "max": 180
+      },
+      {
+        "name": "ign",
+        "profile": "char1",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "disablehc",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "disablehc": 0,
+          "disablehwctapping": 1,
+          "disablehwcload": 2
+        }
+      },
+      {
+        "name": "ign_1",
+        "profile": "char1",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "remoteControlHcPump",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "remoteControlHcPump": 0,
+          "releaseBackup": 1,
+          "releaseCooling": 2
+        }
+      }
+    ]
+  },
+  {
+    "key": "main_057",
+    "name": "YieldSensor",
+    "zz": "08",
+    "pbsb": "4022",
+    "dx": "000800",
+    "wpbsb": "4023",
+    "wdx": "000800",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "value_temp",
+        "profile": "data2c_celsius",
+        "position": 1,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "value_sensor",
+        "profile": "uint8",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "suffix",
+        "profile": "hex4",
+        "position": 4,
+        "ha_profile": "",
+        "const": "9d010000"
+      }
+    ]
+  },
+  {
+    "key": "26.solsy.hc_015",
+    "name": "SetMode",
+    "zz": "26",
+    "pbsb": "b510",
+    "dx": "00",
+    "wpbsb": "b510",
+    "wdx": "00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "hcmode",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "flowtempdesired",
+        "profile": "data1c_celsius",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwctempdesired",
+        "profile": "data1c_celsius",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwcflowtempdesired",
+        "profile": "uint8_celsius",
+        "position": 4,
+        "ha_profile": "",
+        "max": 180
+      },
+      {
+        "name": "ign",
+        "profile": "char1",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "disablehc",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "disablehc": 0,
+          "disablehwctapping": 1,
+          "disablehwcload": 2
+        }
+      },
+      {
+        "name": "ign_1",
+        "profile": "char1",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "remoteControlHcPump",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "remoteControlHcPump": 0,
+          "releaseBackup": 1,
+          "releaseCooling": 2
+        }
+      }
+    ]
+  },
+  {
+    "key": "26.vr630.hc_015",
+    "name": "SetMode",
+    "zz": "26",
+    "pbsb": "b510",
+    "dx": "00",
+    "wpbsb": "b510",
+    "wdx": "00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "hcmode",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "flowtempdesired",
+        "profile": "data1c_celsius",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwctempdesired",
+        "profile": "data1c_celsius",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwcflowtempdesired",
+        "profile": "uint8_celsius",
+        "position": 4,
+        "ha_profile": "",
+        "max": 180
+      },
+      {
+        "name": "ign",
+        "profile": "char1",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "disablehc",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "disablehc": 0,
+          "disablehwctapping": 1,
+          "disablehwcload": 2
+        }
+      },
+      {
+        "name": "ign_1",
+        "profile": "char1",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "remoteControlHcPump",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "remoteControlHcPump": 0,
+          "releaseBackup": 1,
+          "releaseCooling": 2
+        }
+      }
+    ]
+  },
+  {
+    "key": "main_831",
+    "name": "SetActorState",
+    "zz": "08",
+    "pbsb": "",
+    "wpbsb": "4023",
+    "wdx": "05",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "r1",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "r2",
+        "profile": "uint8",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "r3",
+        "profile": "uint8",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "r4",
+        "profile": "uint8",
+        "position": 4,
+        "ha_profile": ""
+      },
+      {
+        "name": "r5",
+        "profile": "uint8",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "r6",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": ""
+      },
+      {
+        "name": "r7",
+        "profile": "uint8",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "r8",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": ""
+      },
+      {
+        "name": "r9",
+        "profile": "uint8",
+        "position": 9,
+        "ha_profile": ""
+      },
+      {
+        "name": "r10",
+        "profile": "uint8",
+        "position": 10,
+        "ha_profile": ""
+      },
+      {
+        "name": "r11",
+        "profile": "uint8",
+        "position": 11,
+        "ha_profile": ""
+      },
+      {
+        "name": "r12",
+        "profile": "uint8",
+        "position": 12,
+        "ha_profile": ""
+      },
+      {
+        "name": "Rx",
+        "profile": "hex2",
+        "position": 13,
+        "ha_profile": ""
+      }
+    ]
+  },
+  {
+    "key": "hcmode_inc_004",
+    "name": "SetMode",
+    "zz": "08",
+    "pbsb": "b510",
+    "dx": "00",
+    "wpbsb": "b510",
+    "wdx": "00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "hcmode",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "flowtempdesired",
+        "profile": "data1c_celsius",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwctempdesired",
+        "profile": "data1c_celsius",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwcflowtempdesired",
+        "profile": "uint8_celsius",
+        "position": 4,
+        "ha_profile": "",
+        "max": 180
+      },
+      {
+        "name": "ign",
+        "profile": "char1",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "disablehc",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "disablehc": 0,
+          "disablehwctapping": 1,
+          "disablehwcload": 2
+        }
+      },
+      {
+        "name": "ign_1",
+        "profile": "char1",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "remoteControlHcPump",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "remoteControlHcPump": 0,
+          "releaseBackup": 1,
+          "releaseCooling": 2
+        }
+      }
+    ]
+  },
+  {
+    "key": "08.bai_018",
+    "name": "SetMode",
+    "zz": "08",
+    "pbsb": "b510",
+    "dx": "00",
+    "wpbsb": "b510",
+    "wdx": "00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "hcmode",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "flowtempdesired",
+        "profile": "data1c_celsius",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwctempdesired",
+        "profile": "data1c_celsius",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwcflowtempdesired",
+        "profile": "uint8_celsius",
+        "position": 4,
+        "ha_profile": "",
+        "max": 180
+      },
+      {
+        "name": "ign",
+        "profile": "char1",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "disablehc",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "disablehc": 0,
+          "disablehwctapping": 1,
+          "disablehwcload": 2
+        }
+      },
+      {
+        "name": "ign_1",
+        "profile": "char1",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "remoteControlHcPump",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "remoteControlHcPump": 0,
+          "releaseBackup": 1,
+          "releaseCooling": 2
+        }
+      }
+    ]
+  },
+  {
+    "key": "08.ehp_003",
+    "name": "SetMode",
+    "zz": "08",
+    "pbsb": "b510",
+    "dx": "00",
+    "wpbsb": "b510",
+    "wdx": "00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "hcmode",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "flowtempdesired",
+        "profile": "data1c_celsius",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwctempdesired",
+        "profile": "data1c_celsius",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwcflowtempdesired",
+        "profile": "uint8_celsius",
+        "position": 4,
+        "ha_profile": "",
+        "max": 180
+      },
+      {
+        "name": "ign",
+        "profile": "char1",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "disablehc",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "disablehc": 0,
+          "disablehwctapping": 1,
+          "disablehwcload": 2
+        }
+      },
+      {
+        "name": "ign_1",
+        "profile": "char1",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "remoteControlHcPump",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "remoteControlHcPump": 0,
+          "releaseBackup": 1,
+          "releaseCooling": 2
+        }
+      }
+    ]
+  },
+  {
+    "key": "08.hmu_021",
+    "name": "SetMode",
+    "zz": "08",
+    "pbsb": "b510",
+    "dx": "00",
+    "wpbsb": "b510",
+    "wdx": "00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "hcmode",
+        "profile": "uint8",
+        "position": 1,
+        "ha_profile": ""
+      },
+      {
+        "name": "flowtempdesired",
+        "profile": "data1c_celsius",
+        "position": 2,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwctempdesired",
+        "profile": "data1c_celsius",
+        "position": 3,
+        "ha_profile": ""
+      },
+      {
+        "name": "hwcflowtempdesired",
+        "profile": "uint8_celsius",
+        "position": 4,
+        "ha_profile": "",
+        "max": 180
+      },
+      {
+        "name": "ign",
+        "profile": "char1",
+        "position": 5,
+        "ha_profile": ""
+      },
+      {
+        "name": "disablehc",
+        "profile": "uint8",
+        "position": 6,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "disablehc": 0,
+          "disablehwctapping": 1,
+          "disablehwcload": 2
+        }
+      },
+      {
+        "name": "ign_1",
+        "profile": "char1",
+        "position": 7,
+        "ha_profile": ""
+      },
+      {
+        "name": "remoteControlHcPump",
+        "profile": "uint8",
+        "position": 8,
+        "ha_profile": "binary_sensor",
+        "bits": {
+          "remoteControlHcPump": 0,
+          "releaseBackup": 1,
+          "releaseCooling": 2
+        }
+      }
+    ]
+  },
+  {
+    "key": "15.e7f_2_044",
+    "name": "WednesdayHeatingTemp",
+    "zz": "15",
+    "pbsb": "b509",
+    "dx": "0d0e00",
+    "wpbsb": "b509",
+    "wdx": "0e0e00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "temp",
+        "profile": "data2c_celsius",
+        "position": 1,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_1",
+        "profile": "data2c_celsius",
+        "position": 3,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_2",
+        "profile": "data2c_celsius",
+        "position": 5,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_3",
+        "profile": "data2c_celsius",
+        "position": 7,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_4",
+        "profile": "data2c_celsius",
+        "position": 9,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_5",
+        "profile": "data2c_celsius",
+        "position": 11,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_6",
+        "profile": "data2c_celsius",
+        "position": 13,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      }
+    ]
+  },
+  {
+    "key": "15.e7f_2_045",
+    "name": "ThursdayHeatingTemp",
+    "zz": "15",
+    "pbsb": "b509",
+    "dx": "0d0f00",
+    "wpbsb": "b509",
+    "wdx": "0e0f00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "temp",
+        "profile": "data2c_celsius",
+        "position": 1,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_1",
+        "profile": "data2c_celsius",
+        "position": 3,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_2",
+        "profile": "data2c_celsius",
+        "position": 5,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_3",
+        "profile": "data2c_celsius",
+        "position": 7,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_4",
+        "profile": "data2c_celsius",
+        "position": 9,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_5",
+        "profile": "data2c_celsius",
+        "position": 11,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_6",
+        "profile": "data2c_celsius",
+        "position": 13,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      }
+    ]
+  },
+  {
+    "key": "15.e7f_2_047",
+    "name": "SaturdayHeatingTemp",
+    "zz": "15",
+    "pbsb": "b509",
+    "dx": "0d1100",
+    "wpbsb": "b509",
+    "wdx": "0e1100",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "temp",
+        "profile": "data2c_celsius",
+        "position": 1,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_1",
+        "profile": "data2c_celsius",
+        "position": 3,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_2",
+        "profile": "data2c_celsius",
+        "position": 5,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_3",
+        "profile": "data2c_celsius",
+        "position": 7,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_4",
+        "profile": "data2c_celsius",
+        "position": 9,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_5",
+        "profile": "data2c_celsius",
+        "position": 11,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_6",
+        "profile": "data2c_celsius",
+        "position": 13,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      }
+    ]
+  },
+  {
+    "key": "15.e7c_044",
+    "name": "WednesdayHeatingTemp",
+    "zz": "15",
+    "pbsb": "b509",
+    "dx": "0d0e00",
+    "wpbsb": "b509",
+    "wdx": "0e0e00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "temp",
+        "profile": "data2c_celsius",
+        "position": 1,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_1",
+        "profile": "data2c_celsius",
+        "position": 3,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_2",
+        "profile": "data2c_celsius",
+        "position": 5,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_3",
+        "profile": "data2c_celsius",
+        "position": 7,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_4",
+        "profile": "data2c_celsius",
+        "position": 9,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_5",
+        "profile": "data2c_celsius",
+        "position": 11,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_6",
+        "profile": "data2c_celsius",
+        "position": 13,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      }
+    ]
+  },
+  {
+    "key": "15.e7f_2_043",
+    "name": "TuesdayHeatingTemp",
+    "zz": "15",
+    "pbsb": "b509",
+    "dx": "0d0d00",
+    "wpbsb": "b509",
+    "wdx": "0e0d00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "temp",
+        "profile": "data2c_celsius",
+        "position": 1,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_1",
+        "profile": "data2c_celsius",
+        "position": 3,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_2",
+        "profile": "data2c_celsius",
+        "position": 5,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_3",
+        "profile": "data2c_celsius",
+        "position": 7,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_4",
+        "profile": "data2c_celsius",
+        "position": 9,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_5",
+        "profile": "data2c_celsius",
+        "position": 11,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_6",
+        "profile": "data2c_celsius",
+        "position": 13,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      }
+    ]
+  },
+  {
+    "key": "15.e7c_045",
+    "name": "ThursdayHeatingTemp",
+    "zz": "15",
+    "pbsb": "b509",
+    "dx": "0d0f00",
+    "wpbsb": "b509",
+    "wdx": "0e0f00",
+    "interval": 0,
+    "master": false,
+    "fields": [
+      {
+        "name": "temp",
+        "profile": "data2c_celsius",
+        "position": 1,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_1",
+        "profile": "data2c_celsius",
+        "position": 3,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_2",
+        "profile": "data2c_celsius",
+        "position": 5,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_3",
+        "profile": "data2c_celsius",
+        "position": 7,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_4",
+        "profile": "data2c_celsius",
+        "position": 9,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_5",
+        "profile": "data2c_celsius",
+        "position": 11,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      },
+      {
+        "name": "temp_6",
+        "profile": "data2c_celsius",
+        "position": 13,
+        "ha_profile": "",
+        "min": -50,
+        "max": 180
+      }
+    ]
+  }
+]

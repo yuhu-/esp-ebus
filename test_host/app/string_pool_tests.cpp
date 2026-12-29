@@ -44,7 +44,13 @@ TEST_CASE("StringPool keeps existing IDs valid when its index capacity is full",
   REQUIRE(pool.intern("overflow") == 0);
   REQUIRE(pool.count() == capacity);
   REQUIRE(pool.intern(std::to_string(254)) == 255);
-  REQUIRE(pool.intern(std::to_string(255)) == 256);
+  if (capacity > 255) {
+    REQUIRE(pool.intern(std::to_string(255)) == 256);
+  } else {
+    // Device capacity (255): the pool is full, so a new name is
+    // rejected while dedupe above still resolves existing IDs.
+    REQUIRE(pool.intern(std::to_string(255)) == 0);
+  }
   for (unsigned i = 0; i < capacity; ++i) {
     REQUIRE(pool.lookup(static_cast<uint16_t>(i + 1)) == std::to_string(i));
     REQUIRE(pool.intern(std::to_string(i)) == i + 1);

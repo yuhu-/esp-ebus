@@ -1238,3 +1238,67 @@ TEST_CASE("CommandManager rejects commands when the field arena is full",
       makeCommand("ok", "Ok", true, true, 1, "uint8", "fe070009")));
   REQUIRE(command_manager.getCommandCount() == 1);
 }
+
+// Roundtrip against real generator output: every command in the
+// committed fixture must validate and load with its keys intact —
+// multi-field, bits, const, min/max and HA-profile rows included.
+// Closes the firmware-side open item of the tool review.
+TEST_CASE("CommandManager roundtrips the committed generated fixture",
+          "[CommandManager]") {
+  command_manager.wipeCommands();
+
+  const std::string path =
+      std::string(EBUS_TEST_FIXTURE_DIR) + "/generated_commands.json";
+  int64_t loaded = command_manager.loadCommandsFrom(path.c_str());
+  REQUIRE(loaded >= 0);
+  // No silent drops: all 16 fixture commands validate and insert.
+  REQUIRE(command_manager.getCommandCount() == 16);
+
+  REQUIRE(command_manager.findCommand("26.vr_71_021") != nullptr);
+  REQUIRE(command_manager.findCommand("main_057") != nullptr);
+  REQUIRE(command_manager.findCommand("08.hmu.hw5103_006") != nullptr);
+  Command* multi = command_manager.findCommand("main_831");
+  REQUIRE(multi != nullptr);
+  REQUIRE(multi->getFieldCount() >= 4);
+
+  command_manager.wipeCommands();
+  REQUIRE(command_manager.getCommandCount() == 0);
+}
+
+// A row past the old row_buf[1024] AND the old reader_buf[1536] must
+// stream and load whole: the old buffers silently truncated such rows
+// into unparseable JSON (or aborted the load with "element exceeds
+// reader buffer size").
+TEST_CASE("CommandManager loadCommandsFrom accepts oversized rows",
+          "[CommandManager]") {
+  command_manager.wipeCommands();
+
+  std::string json =
+      R"([{"key":"big","name":"BigRow","zz":"08","pbsb":"b509","dx":"0d3300",)"
+      R"("interval":0,"master":false,"fields":[)";
+  for (int i = 0; i < 13; ++i) {
+    if (i != 0) json += ",";
+    json +=
+        R"({"name":"field_with_a_deliberately_long_name_to_exceed_old_buffers_)" +
+        std::to_string(i) + R"(","profile":"uint8","position":)" +
+        std::to_string(i + 1) + R"(,"ha_profile":""})";
+  }
+  json += "]}]";
+  REQUIRE(json.size() > 1536);
+
+  const char* tmp_path = "/tmp/test_big_row_stream.json";
+  FILE* f = std::fopen(tmp_path, "wb");
+  REQUIRE(f != nullptr);
+  std::fputs(json.c_str(), f);
+  std::fclose(f);
+
+  int64_t loaded = command_manager.loadCommandsFrom(tmp_path);
+  REQUIRE(loaded >= 0);
+  REQUIRE(command_manager.getCommandCount() == 1);
+  Command* found = command_manager.findCommand("big");
+  REQUIRE(found != nullptr);
+  REQUIRE(found->getFieldCount() == 13);
+
+  std::remove(tmp_path);
+  command_manager.wipeCommands();
+}

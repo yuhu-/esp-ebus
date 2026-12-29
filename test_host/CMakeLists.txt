@@ -101,7 +101,7 @@ add_library(app_test_support STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/mocks/system/logger_stub.cpp
 )
 target_compile_definitions(app_test_support PUBLIC
-    EBUS_STRING_POOL_MAX_STRINGS=512
+    EBUS_STRING_POOL_MAX_STRINGS=255
 )
 target_link_libraries(app_test_support PUBLIC
     host_test_settings
@@ -164,6 +164,9 @@ add_executable(app_tests
 target_link_libraries(app_tests PRIVATE
     app_test_support
     Catch2::Catch2WithMain
+)
+target_compile_definitions(app_tests PRIVATE
+    EBUS_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
 )
 
 add_executable(config_tests

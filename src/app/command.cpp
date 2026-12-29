@@ -55,7 +55,8 @@ bool isIgnFieldName(std::string_view name) {
 // types) — load paths keep the field as a plain byte in that case —
 // and when the packed names do not fit the pool (callers then reject
 // the row via StringPool::full()).
-bool parseBitsMap(lessjson::JsonReader& reader, uint16_t& out_id) {
+bool parseBitsMap(lessjson::JsonReader& reader, uint16_t& out_id,
+                  bool dry_run = false) {
   struct Entry {
     uint8_t idx;
     std::string_view name;
@@ -104,8 +105,15 @@ bool parseBitsMap(lessjson::JsonReader& reader, uint16_t& out_id) {
     std::memcpy(packed + pos, entries[i].name.data(), entries[i].name.size());
     pos += entries[i].name.size();
   }
-  const uint16_t id =
-      StringPool::instance().intern(std::string_view(packed, pos));
+  const std::string_view packed_sv(packed, pos);
+  if (dry_run) {
+    // Validation must not mutate the live pool (a rejected command
+    // would leak its interned slot): accept only when the exact string
+    // is already interned or when it would still fit.
+    return StringPool::instance().find(packed_sv) != 0 ||
+           StringPool::instance().hasRoomFor(pos);
+  }
+  const uint16_t id = StringPool::instance().intern(packed_sv);
   if (id == 0) {
     logger.error("Command: string pool full while packing bit names");
     return false;
@@ -1311,7 +1319,11 @@ Command Command::fromTabular(lessjson::JsonReader& reader, bool legacy,
   return command;
 }
 
-// Static buffer for error messages - avoids heap allocation
+// Static buffer for error messages - avoids heap allocation. Not
+// reentrant: callers are serialized in practice (the boot-time load
+// runs before the HTTP server starts; every later evaluate() call runs
+// in the single httpd task), and the returned view stays valid only
+// until the next evaluate() call on the same task.
 static char command_eval_error_buf[512] = {};
 
 std::string_view Command::evaluate(lessjson::JsonReader& reader,
@@ -1325,6 +1337,7 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
   struct {
     bool key = false, name = false, read = false, zz = false, id = false,
          wid = false, fields = false;
+    bool write = false;
     bool pbsb_seen = false, pbsb_has_bytes = false, dx_has_bytes = false;
     bool wpbsb_seen = false, wpbsb_has_bytes = false, wdx_has_bytes = false;
   } met;
@@ -1339,6 +1352,12 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
         snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                  "Invalid type for field: key");
         error = command_eval_error_buf;
+      } else if (r.value().empty() || r.value().size() > 255) {
+        // StringPool::intern() rejects these silently (0 = pool full),
+        // which would later surface as a misleading "string pool full".
+        snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                 "key must be 1..255 characters");
+        error = command_eval_error_buf;
       }
     } else if (key == "name") {
       met.name = (token == lessjson::JsonReader::Token::string);
@@ -1346,11 +1365,14 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
         snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                  "Invalid type for field: name");
         error = command_eval_error_buf;
+      } else if (r.value().empty() || r.value().size() > 255) {
+        snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                 "name must be 1..255 characters");
+        error = command_eval_error_buf;
       }
     } else if (key == "read_cmd" || key == "write_cmd" || key == "zz" ||
                key == "pbsb" || key == "dx" || key == "wpbsb" || key == "wdx" ||
                key == "nn") {
-      if (key == "read_cmd" || key == "pbsb") met.read = true;
       if (key == "zz") met.zz = true;
       if (key == "pbsb" || key == "dx") met.id = true;
       if (key == "wpbsb" || key == "wdx") met.wid = true;
@@ -1361,7 +1383,9 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
         // Character counts: zz/nn = 1 byte; pbsb/wpbsb = 2 bytes (or
         // empty); dx/wdx = 0..4 bytes; read_cmd/write_cmd = 4..8 wire
         // bytes (ZZ PB SB NN + <=4 D). The split halves may be empty
-        // (write-only pbsb, read-side dx tail, read-only write side).
+        // (write-only pbsb, read-side dx tail, read-only write side);
+        // an empty legacy read_cmd/write_cmd marks the absent side and
+        // grants no telegram side of its own.
         size_t min_chars = 0, max_chars = 0;
         bool allow_empty = false;
         if (key == "zz" || key == "nn") {
@@ -1374,7 +1398,7 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
           min_chars = 0;
           max_chars = 8;
           allow_empty = true;
-        } else if (key == "write_cmd") {
+        } else if (key == "read_cmd" || key == "write_cmd") {
           min_chars = 8;
           max_chars = 16;
           allow_empty = true;
@@ -1385,13 +1409,26 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
         if (key == "pbsb") {
           met.pbsb_seen = true;
           met.pbsb_has_bytes = !hex.empty();
+          // Only real bytes make the command readable: "pbsb": "" is
+          // the write-only form and must not satisfy met.read.
+          if (met.pbsb_has_bytes) met.read = true;
         } else if (key == "dx") {
           met.dx_has_bytes = !hex.empty();
+          if (met.dx_has_bytes) met.read = true;
         } else if (key == "wpbsb") {
           met.wpbsb_seen = true;
           met.wpbsb_has_bytes = !hex.empty();
+          if (met.wpbsb_has_bytes) met.write = true;
         } else if (key == "wdx") {
           met.wdx_has_bytes = !hex.empty();
+          if (met.wdx_has_bytes) met.write = true;
+        } else if (key == "read_cmd") {
+          // Only real bytes make a legacy command readable: an empty
+          // read_cmd is the write-only form and must not satisfy
+          // met.read (mirrors the "pbsb": "" rule above).
+          if (!hex.empty()) met.read = true;
+        } else if (key == "write_cmd") {
+          if (!hex.empty()) met.write = true;
         }
         bool empty_ok = hex.empty() && allow_empty;
         if (!empty_ok && (hex.length() < min_chars ||
@@ -1424,15 +1461,17 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
                  static_cast<int>(key.length()), key.data());
         error = command_eval_error_buf;
       } else {
-        if (key == "read_cmd" || key == "id") met.read = true;
         if (key == "id") met.id = true;
         if (key == "wid") met.wid = true;
         if (used_legacy) *used_legacy = true;
         if (token == lessjson::JsonReader::Token::string) {
           std::string_view hex = r.value();
           // Retired keys: id/wid = 2..6 bytes (or empty, one side absent).
+          // Only non-empty halves grant a telegram side (met.read/write).
           size_t min_chars = 4, max_chars = 12;
           bool empty_ok = hex.empty();
+          if (key == "id" && !empty_ok) met.read = true;
+          if (key == "wid" && !empty_ok) met.write = true;
           if (!empty_ok &&
               (hex.length() < min_chars || hex.length() > max_chars ||
                hex.length() % 2 != 0)) {
@@ -1479,10 +1518,19 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
                  "Invalid type for field: interval");
         error = command_eval_error_buf;
       }
+    } else if (key == "master") {
+      // Command-level flag; fromJson() reads it as a bool, so a non-bool
+      // must be rejected here instead of silently coercing to false.
+      if (token != lessjson::JsonReader::Token::boolean) {
+        snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                 "Invalid type for field: master");
+        error = command_eval_error_buf;
+      }
     } else if (key == "fields") {
       met.fields = (token == lessjson::JsonReader::Token::array_start);
       if (token == lessjson::JsonReader::Token::array_start) {
         int field_index = 0;
+        uint8_t pos_seen[32] = {};  // effective-position bitmap (0..255)
         while (true) {
           auto ft = r.next();
           if (error) break;
@@ -1514,7 +1562,14 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
             if (error) return false;
             if (fkey == "name") {
               has_name = (ftoken == lessjson::JsonReader::Token::string);
-              if (has_name) {
+              if (has_name && (fr.value().empty() || fr.value().size() > 255)) {
+                // internOrReject() maps these to 0 ("pool full"), which
+                // would reject the command with a misleading message.
+                snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                         "fields[%d].name must be 1..255 characters",
+                         field_index);
+                error = command_eval_error_buf;
+              } else if (has_name) {
                 field_name_len =
                     std::min(fr.value().size(), sizeof(field_name_buf) - 1);
                 std::memcpy(field_name_buf, fr.value().data(), field_name_len);
@@ -1528,18 +1583,47 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
                          fr.value().data());
                 error = command_eval_error_buf;
               }
-            } else if (fkey == "position")
+            } else if (fkey == "position") {
               has_position = (ftoken == lessjson::JsonReader::Token::number);
-            else if (fkey == "master") {
-              if (ftoken != lessjson::JsonReader::Token::boolean) {
-                snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
-                         "Invalid type for field: master");
-                error = command_eval_error_buf;
+              if (has_position) {
+                auto ppos = fr.asNumStrict<size_t>();
+                if (!ppos || *ppos > 255) {
+                  // fromJson() casts to uint8_t: 256+ would truncate
+                  // silently, and non-integers must not coerce.
+                  snprintf(
+                      command_eval_error_buf, sizeof(command_eval_error_buf),
+                      "fields[%d].position out of range (0..255)", field_index);
+                  error = command_eval_error_buf;
+                } else {
+                  // 0 is the "unset" marker and defaults to 1 in
+                  // fromJson(); compare effective offsets so {0,1} and
+                  // true duplicates are both caught.
+                  const size_t eff = *ppos == 0 ? 1 : *ppos;
+                  const uint8_t bit = static_cast<uint8_t>(1u << (eff & 7));
+                  if (pos_seen[eff >> 3] & bit) {
+                    snprintf(command_eval_error_buf,
+                             sizeof(command_eval_error_buf),
+                             "Duplicate field position %zu in fields[%d]", eff,
+                             field_index);
+                    error = command_eval_error_buf;
+                  } else {
+                    pos_seen[eff >> 3] |= bit;
+                  }
+                }
               }
             } else if (fkey == "ha_profile") {
               if (ftoken != lessjson::JsonReader::Token::string) {
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Invalid type for field: ha_profile");
+                error = command_eval_error_buf;
+              } else if (!fr.value().empty() &&
+                         findHAProfile(fr.value()) == nullptr) {
+                // fromJson() silently maps unknown names to "no profile";
+                // reject them here so bad HA names fail validation.
+                snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                         "Unknown HA profile: %.*s",
+                         static_cast<int>(fr.value().length()),
+                         fr.value().data());
                 error = command_eval_error_buf;
               }
             } else if (fkey == "bits") {
@@ -1548,11 +1632,11 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
                          "Invalid type for field: bits");
                 error = command_eval_error_buf;
               } else {
-                // Validate structure; intern into a throwaway so evaluate
-                // stays side-effect free w.r.t. the FieldRef (fromJson
-                // re-parses and re-interns the same packed string).
+                // Validate structure and pool fit without mutating the
+                // pool (fromJson re-parses and re-interns the same
+                // packed string).
                 uint16_t throwaway = 0;
-                if (!parseBitsMap(fr, throwaway)) {
+                if (!parseBitsMap(fr, throwaway, /*dry_run=*/true)) {
                   snprintf(command_eval_error_buf,
                            sizeof(command_eval_error_buf),
                            StringPool::instance().full()
@@ -1583,6 +1667,15 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
                 snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
                          "Invalid const for field: %.*s",
                          static_cast<int>(field_name_len), field_name_buf);
+                error = command_eval_error_buf;
+              }
+            } else if (fkey == "min" || fkey == "max") {
+              // fromJson() reads these via asNum<float>(); a string
+              // would silently become 0 and clamp the value.
+              if (ftoken != lessjson::JsonReader::Token::number) {
+                snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
+                         "Invalid type for field: %.*s",
+                         static_cast<int>(fkey.length()), fkey.data());
                 error = command_eval_error_buf;
               }
             }
@@ -1631,9 +1724,10 @@ std::string_view Command::evaluate(lessjson::JsonReader& reader,
              "Missing required field: name");
     return command_eval_error_buf;
   }
-  if (!met.read) {
+  if (!met.read && !met.write) {
     snprintf(command_eval_error_buf, sizeof(command_eval_error_buf),
-             "Missing required field: pbsb or read_cmd");
+             "Missing required field: pbsb/read_cmd or wpbsb/write_cmd "
+             "(no telegram side)");
     return command_eval_error_buf;
   }
   if ((met.id || met.wid) && !met.zz) {

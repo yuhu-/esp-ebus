@@ -152,6 +152,23 @@ class StringPool {
     return true;
   }
 
+  // True when intern() would accept a NEW string of this exact byte
+  // length (no mutation). Used by validation dry-runs that must not
+  // grow the pool before the caller commits to the insert.
+  bool hasRoomFor(size_t len) const {
+    if (len == 0 || len > 255) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    uint16_t slot = count_;
+    for (uint16_t i = 0; i < count_; i++) {
+      if (!used(i)) {
+        slot = i;
+        break;
+      }
+    }
+    if (slot >= max_strings_) return false;
+    return buffer_offset_ + len + 1 <= buffer_size_;
+  }
+
  private:
   static constexpr size_t max_strings_ = string_pool_max_strings;
   static constexpr size_t buffer_size_ = string_pool_buffer_size;

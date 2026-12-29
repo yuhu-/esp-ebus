@@ -1299,3 +1299,59 @@ TEST_CASE("Command evaluate rejects malformed bits maps", "[Command]") {
     REQUIRE_FALSE(error.empty());
   }
 }
+
+// Legacy read_cmd/write_cmd grant a telegram side only when non-empty:
+// a record with both sides empty has no telegram and must be rejected,
+// while a write-only legacy record (read side empty or omitted) must
+// validate and carry a write side with no phantom read side.
+TEST_CASE("Command evaluate counts only non-empty legacy sides", "[Command]") {
+  auto eval = [](const std::string& json) {
+    JsonReader reader(json);
+    return std::string(Command::evaluate(reader));
+  };
+  const std::string tail =
+      R"(,"interval":0,"master":false,)"
+      R"("fields":[{"name":"v","profile":"uint8","position":1,)"
+      R"("ha_profile":""}]})";
+
+  // Both legacy sides empty: no telegram side -> rejected.
+  REQUIRE_FALSE(eval(R"({"key":"01","name":"T","zz":"fe",)"
+                     R"("read_cmd":"","write_cmd":"")" +
+                     tail)
+                    .empty());
+
+  // Write-only: empty read_cmd + real write_cmd -> accepted.
+  REQUIRE(eval(R"({"key":"01","name":"T","zz":"fe",)"
+               R"("read_cmd":"","write_cmd":"fe070009")" +
+               tail)
+              .empty());
+
+  // Write-only with read_cmd omitted entirely -> accepted.
+  REQUIRE(eval(R"({"key":"01","name":"T","zz":"fe",)"
+               R"("write_cmd":"fe070009")" +
+               tail)
+              .empty());
+
+  // Read-only: real read_cmd + empty write_cmd -> accepted.
+  REQUIRE(eval(R"({"key":"01","name":"T","zz":"fe",)"
+               R"("read_cmd":"fe070009","write_cmd":"")" +
+               tail)
+              .empty());
+
+  // Full legacy record -> accepted.
+  REQUIRE(eval(R"({"key":"01","name":"T","zz":"fe",)"
+               R"("read_cmd":"fe070009","write_cmd":"fe07000109")" +
+               tail)
+              .empty());
+
+  // The accepted write-only form inserts with a write side and no
+  // read side: setLegacyWriteCmd derives zz + wid from the wire bytes.
+  const std::string wo_json = R"({"key":"01","name":"T","zz":"fe",)"
+                              R"("read_cmd":"","write_cmd":"fe070009")" +
+                              tail;
+  JsonReader wo(wo_json);
+  Command cmd = Command::fromJson(wo);
+  REQUIRE(cmd.hasWriteCmd());
+  REQUIRE(cmd.getId().empty());
+  REQUIRE_FALSE(cmd.getWid().empty());
+}

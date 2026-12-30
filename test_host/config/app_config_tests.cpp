@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
+#include "app/app_limits.hpp"
 #include "config/app_config.hpp"
 
 TEST_CASE("AppConfig reset provides migration-safe defaults", "[app_config]") {
@@ -18,6 +19,12 @@ TEST_CASE("AppConfig reset provides migration-safe defaults", "[app_config]") {
   REQUIRE(std::string(cfg.sntp.server.c_str()) == "pool.ntp.org");
   REQUIRE(std::string(cfg.sntp.timezone.c_str()) == "UTC0");
   REQUIRE(std::string(cfg.mqtt_ha.thing_name.c_str()) == "esp-eBus");
+  REQUIRE(cfg.network.clients.enabled == true);
+  REQUIRE(cfg.network.clients.port_regular == 3333);
+  REQUIRE(cfg.network.clients.port_readonly == 3334);
+  REQUIRE(cfg.network.clients.port_enhanced == 3335);
+  REQUIRE(cfg.network.telegram.enabled == false);
+  REQUIRE(cfg.network.telegram.port == 3336);
 
   // reset() ships test WiFi credentials, so the default snapshot validates
   REQUIRE(cfg.isValid() == true);
@@ -56,6 +63,25 @@ TEST_CASE("AppConfig isValid rejects out-of-range values", "[app_config]") {
   bad = cfg;
   bad.network.wifi_ssid.assign("");
   REQUIRE(bad.isValid() == false);
+
+  bad = cfg;
+  bad.network.clients.port_readonly = bad.network.clients.port_regular;
+  REQUIRE(bad.isValid() == false);
+
+  bad = cfg;
+  bad.network.clients.port_regular = app::limits::Network::http_server_port;
+  REQUIRE(bad.isValid() == false);
+
+  bad = cfg;
+  bad.network.telegram.enabled = true;
+  bad.network.telegram.port = bad.network.clients.port_regular;
+  REQUIRE(bad.isValid() == false);
+
+  bad = cfg;
+  bad.network.clients.enabled = false;
+  bad.network.telegram.enabled = true;
+  bad.network.telegram.port = bad.network.clients.port_regular;
+  REQUIRE(bad.isValid() == true);
 }
 
 TEST_CASE("AppConfig mergeFlatJson applies NVS-keyed string values",
@@ -63,17 +89,21 @@ TEST_CASE("AppConfig mergeFlatJson applies NVS-keyed string values",
   AppConfig cfg;
   cfg.reset();
 
-  REQUIRE(
-      cfg.mergeFlatJson(
-          R"({"wifiSsid":"my-ssid","pwmValue":"200","busWindow":"4350",)"
-          R"("sntpEnabled":"true","mqttEnabled":"1","scanOnStartup":"on"})") ==
-      true);
+  REQUIRE(cfg.mergeFlatJson(
+              R"({"wifiSsid":"my-ssid","pwmValue":"200","busWindow":"4350",)"
+              R"("sntpEnabled":"true","mqttEnabled":"1","scanOnStartup":"on",)"
+              R"("clientsEnabled":"false","portRegular":"1234",)"
+              R"("telegramEnabled":"true","portTelegram":"1235"})") == true);
   REQUIRE(std::string(cfg.network.wifi_ssid.c_str()) == "my-ssid");
   REQUIRE(cfg.pwm.value == 200);
   REQUIRE(cfg.bus.window_us == 4350);
   REQUIRE(cfg.sntp.enabled == true);
   REQUIRE(cfg.mqtt.enabled == true);
   REQUIRE(cfg.bus.scan_on_startup == true);
+  REQUIRE(cfg.network.clients.enabled == false);
+  REQUIRE(cfg.network.clients.port_regular == 1234);
+  REQUIRE(cfg.network.telegram.enabled == true);
+  REQUIRE(cfg.network.telegram.port == 1235);
   // Untouched keys keep their values
   REQUIRE(std::string(cfg.bus.address.c_str()) == "ff");
 
@@ -111,6 +141,7 @@ TEST_CASE("AppConfig mergeFlatJson collects unknown keys", "[app_config]") {
   REQUIRE(unknowns[0].second == "customValue");
 
   REQUIRE(AppConfig::isKnownFlatKey("wifiSsid") == true);
+  REQUIRE(AppConfig::isKnownFlatKey("telegramEnabled") == true);
   REQUIRE(AppConfig::isKnownFlatKey("customKey") == false);
 }
 
@@ -125,10 +156,16 @@ TEST_CASE("AppConfig::collectDrift reports staged keys only", "[app_config]") {
 
   requested.bus.address.assign("30");
   requested.mqtt.enabled = true;
+  requested.network.clients.enabled = false;
+  requested.network.telegram.enabled = true;
+  requested.network.telegram.port = 4444;
   AppConfig::collectDrift(live, requested, keys);
-  REQUIRE(keys.size() == 2);
-  REQUIRE(keys[0] == "ebusAddress");
-  REQUIRE(keys[1] == "mqttEnabled");
+  REQUIRE(keys.size() == 5);
+  REQUIRE(keys[0] == "clientsEnabled");
+  REQUIRE(keys[1] == "telegramEnabled");
+  REQUIRE(keys[2] == "portTelegram");
+  REQUIRE(keys[3] == "ebusAddress");
+  REQUIRE(keys[4] == "mqttEnabled");
 }
 
 TEST_CASE("AppConfig mqttPayload selects the MQTT payload mode",
@@ -185,7 +222,8 @@ TEST_CASE("AppConfig mqttPass accepts up to max_pass_len and rejects longer",
   REQUIRE(cfg.mergeFlatJson(R"({"mqttPass":"\u0041\u0042"})") == true);
   REQUIRE(std::string(cfg.mqtt.pass.c_str()) == "AB");
 
-  // Multi-byte UTF-8: 32 'é' = 64 bytes (accepted), 33 'é' = 66 bytes (rejected).
+  // Multi-byte UTF-8: 32 'é' = 64 bytes (accepted), 33 'é' = 66 bytes
+  // (rejected).
   std::string utf8_64;
   for (int i = 0; i < 32; ++i) utf8_64 += "\xC3\xA9";
   REQUIRE(cfg.mergeFlatJson(R"({"mqttPass":")" + utf8_64 + R"("})") == true);

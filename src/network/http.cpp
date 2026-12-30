@@ -17,6 +17,7 @@
 #include "api/system_api.hpp"
 #include "api/telegram_api.hpp"
 #include "api/values_api.hpp"
+#include "app/app_limits.hpp"
 #include "app/command_manager.hpp"
 #include "main.hpp"
 #include "network/http_utils.hpp"
@@ -97,7 +98,7 @@ void setupHttpHandlers(MqttHA& mqtt_ha) {
   if (config_server != nullptr) return;
 
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-  config.server_port = 80;
+  config.server_port = app::limits::Network::http_server_port;
   config.uri_match_fn = httpd_uri_match_wildcard;
   config.max_uri_handlers = 64;
   config.stack_size = 8192;

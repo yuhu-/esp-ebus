@@ -26,6 +26,10 @@ void assignIntIfNonZero(uint16_t& dst, int32_t src) {
   if (src != 0) dst = static_cast<uint16_t>(src);
 }
 
+void assignPortIfValid(uint16_t& dst, int32_t src) {
+  if (src >= 1 && src <= 65535) dst = static_cast<uint16_t>(src);
+}
+
 }  // namespace
 
 bool AppConfigLoader::load(AppConfig& config) {
@@ -40,6 +44,22 @@ bool AppConfigLoader::load(AppConfig& config) {
                               config_manager_.readString("wifiBssid"));
   assignFixedStringIfNotEmpty(config.network.ap_password,
                               config_manager_.readString("apModePassword"));
+  config.network.clients.enabled = config_manager_.readBool(
+      "clientsEnabled", config.network.clients.enabled);
+  assignPortIfValid(config.network.clients.port_regular,
+                    config_manager_.readInt(
+                        "portRegular", config.network.clients.port_regular));
+  assignPortIfValid(config.network.clients.port_readonly,
+                    config_manager_.readInt(
+                        "portReadonly", config.network.clients.port_readonly));
+  assignPortIfValid(config.network.clients.port_enhanced,
+                    config_manager_.readInt(
+                        "portEnhanced", config.network.clients.port_enhanced));
+  config.network.telegram.enabled = config_manager_.readBool(
+      "telegramEnabled", config.network.telegram.enabled);
+  assignPortIfValid(
+      config.network.telegram.port,
+      config_manager_.readInt("portTelegram", config.network.telegram.port));
 
   config.network.static_ip_enabled =
       config_manager_.readBool("staticIPEnabled");
@@ -111,6 +131,18 @@ bool AppConfigLoader::save(const AppConfig& config) {
                                     config.network.wifi_bssid.c_str());
   ok &= config_manager_.writeString("apModePassword",
                                     config.network.ap_password.c_str());
+  ok &= config_manager_.writeString(
+      "clientsEnabled", config.network.clients.enabled ? "true" : "false");
+  ok &= config_manager_.writeString(
+      "portRegular", std::to_string(config.network.clients.port_regular));
+  ok &= config_manager_.writeString(
+      "portReadonly", std::to_string(config.network.clients.port_readonly));
+  ok &= config_manager_.writeString(
+      "portEnhanced", std::to_string(config.network.clients.port_enhanced));
+  ok &= config_manager_.writeString(
+      "telegramEnabled", config.network.telegram.enabled ? "true" : "false");
+  ok &= config_manager_.writeString(
+      "portTelegram", std::to_string(config.network.telegram.port));
 
   ok &= config_manager_.writeString(
       "staticIPEnabled", config.network.static_ip_enabled ? "true" : "false");

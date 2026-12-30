@@ -40,4 +40,10 @@ inline constexpr uint16_t window_min_us = 4332;
 inline constexpr uint16_t window_max_us = 4424;
 }  // namespace Bus
 
+namespace Network {
+inline constexpr uint16_t http_server_port = 80;
+inline constexpr uint16_t tcp_port_min = 1;
+inline constexpr uint16_t tcp_port_max = 65535;
+}  // namespace Network
+
 }  // namespace app::limits

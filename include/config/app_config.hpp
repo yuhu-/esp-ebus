@@ -24,6 +24,18 @@ struct AppConfig {
     ebus::FixedString<16> netmask;
     ebus::FixedString<16> dns1;
     ebus::FixedString<16> dns2;
+
+    struct Clients {
+      bool enabled = true;
+      uint16_t port_regular = 3333;
+      uint16_t port_readonly = 3334;
+      uint16_t port_enhanced = 3335;
+    } clients;
+
+    struct Telegram {
+      bool enabled = false;
+      uint16_t port = 3336;
+    } telegram;
   } network;
 
   struct Sntp {

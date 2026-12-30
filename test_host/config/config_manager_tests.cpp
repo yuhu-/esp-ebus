@@ -91,6 +91,10 @@ TEST_CASE("AppConfigLoader save/load roundtrip", "[config_nvs]") {
   written.bus.address.assign("01");
   written.sntp.enabled = true;
   written.mqtt.server.assign("mqtt.local");
+  written.network.clients.enabled = false;
+  written.network.clients.port_regular = 13333;
+  written.network.telegram.enabled = true;
+  written.network.telegram.port = 13336;
 
   AppConfigLoader loader(config_manager);
   REQUIRE(loader.save(written) == true);
@@ -103,6 +107,10 @@ TEST_CASE("AppConfigLoader save/load roundtrip", "[config_nvs]") {
   REQUIRE(std::string(loaded.bus.address.c_str()) == "01");
   REQUIRE(loaded.sntp.enabled == true);
   REQUIRE(std::string(loaded.mqtt.server.c_str()) == "mqtt.local");
+  REQUIRE(loaded.network.clients.enabled == false);
+  REQUIRE(loaded.network.clients.port_regular == 13333);
+  REQUIRE(loaded.network.telegram.enabled == true);
+  REQUIRE(loaded.network.telegram.port == 13336);
 }
 
 TEST_CASE("AppConfigLoader load overlays stored keys on defaults",
@@ -115,6 +123,10 @@ TEST_CASE("AppConfigLoader load overlays stored keys on defaults",
   REQUIRE(loader.load(loaded) == true);
   REQUIRE(loaded.pwm.value == 210);
   REQUIRE(loaded.bus.window_us == 4350);
+  REQUIRE(loaded.network.clients.enabled == true);
+  REQUIRE(loaded.network.clients.port_regular == 3333);
+  REQUIRE(loaded.network.telegram.enabled == false);
+  REQUIRE(loaded.network.telegram.port == 3336);
 }
 
 TEST_CASE("Config API supplies firmware defaults and limits without secrets",
@@ -145,6 +157,14 @@ TEST_CASE("Config API supplies firmware defaults and limits without secrets",
   REQUIRE(number("busWindow", "default") == defaults.bus.window_us);
   REQUIRE(number("busWindow", "min") == app::limits::Bus::window_min_us);
   REQUIRE(number("busWindow", "max") == app::limits::Bus::window_max_us);
+  REQUIRE(out.find("\"clientsEnabled\":{\"default\":true}") !=
+          std::string::npos);
+  REQUIRE(number("portRegular", "default") == 3333);
+  REQUIRE(number("portReadonly", "default") == 3334);
+  REQUIRE(number("portEnhanced", "default") == 3335);
+  REQUIRE(out.find("\"telegramEnabled\":{\"default\":false}") !=
+          std::string::npos);
+  REQUIRE(number("portTelegram", "default") == 3336);
   REQUIRE(out.find("4350") != std::string::npos);
   for (auto secret :
        {"wifiPassword", "apModePassword", "mqttPass", "stored-wifi-secret",

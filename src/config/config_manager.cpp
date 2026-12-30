@@ -353,6 +353,20 @@ void ConfigManager::fetchConfig(const lessjson::JsonChunkVisitor& visitor) {
       field("wifiSsid", defaults.network.wifi_ssid.c_str());
       field("wifiBssid", defaults.network.wifi_bssid.c_str());
       field("staticIPEnabled", defaults.network.static_ip_enabled);
+      field("clientsEnabled", defaults.network.clients.enabled);
+      numeric("portRegular", defaults.network.clients.port_regular,
+              app::limits::Network::tcp_port_min,
+              app::limits::Network::tcp_port_max);
+      numeric("portReadonly", defaults.network.clients.port_readonly,
+              app::limits::Network::tcp_port_min,
+              app::limits::Network::tcp_port_max);
+      numeric("portEnhanced", defaults.network.clients.port_enhanced,
+              app::limits::Network::tcp_port_min,
+              app::limits::Network::tcp_port_max);
+      field("telegramEnabled", defaults.network.telegram.enabled);
+      numeric("portTelegram", defaults.network.telegram.port,
+              app::limits::Network::tcp_port_min,
+              app::limits::Network::tcp_port_max);
       field("ipAddress", defaults.network.ip_address.c_str());
       field("gateway", defaults.network.gateway.c_str());
       field("netmask", defaults.network.netmask.c_str());

@@ -186,11 +186,13 @@ bool App::initServices() {
   runtime_config.network.session_timeout_ms = 2000;
   runtime_config.network.transmit_timeout_ms = 1000;
   runtime_config.network.outbound_buffer_size = 2048;
-  runtime_config.network.enable_server = true;
-  runtime_config.network.port_regular = 3333;
-  runtime_config.network.port_readonly = 3334;
-  runtime_config.network.port_enhanced = 3335;
-  runtime_config.network.port_telegram = 3336;
+  runtime_config.network.enable_server = config_.network.clients.enabled;
+  runtime_config.network.enable_telegram_server =
+      config_.network.telegram.enabled;
+  runtime_config.network.port_regular = config_.network.clients.port_regular;
+  runtime_config.network.port_readonly = config_.network.clients.port_readonly;
+  runtime_config.network.port_enhanced = config_.network.clients.port_enhanced;
+  runtime_config.network.port_telegram = config_.network.telegram.port;
 
   // Device
   runtime_config.device.scan_on_startup = false;
@@ -226,11 +228,13 @@ bool App::initServices() {
   runtime_config.network.session_timeout_ms = 2000;
   runtime_config.network.transmit_timeout_ms = 1000;
   runtime_config.network.outbound_buffer_size = 2048;
-  runtime_config.network.enable_server = true;
-  runtime_config.network.port_regular = 3333;
-  runtime_config.network.port_readonly = 3334;
-  runtime_config.network.port_enhanced = 3335;
-  runtime_config.network.port_telegram = 3336;
+  runtime_config.network.enable_server = config_.network.clients.enabled;
+  runtime_config.network.enable_telegram_server =
+      config_.network.telegram.enabled;
+  runtime_config.network.port_regular = config_.network.clients.port_regular;
+  runtime_config.network.port_readonly = config_.network.clients.port_readonly;
+  runtime_config.network.port_enhanced = config_.network.clients.port_enhanced;
+  runtime_config.network.port_telegram = config_.network.telegram.port;
 
   // Device
   runtime_config.device.scan_on_startup = config_.bus.scan_on_startup;

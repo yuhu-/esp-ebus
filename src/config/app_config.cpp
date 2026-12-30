@@ -42,6 +42,31 @@ bool AppConfig::isValid() const {
       bus.window_us > app::limits::Bus::window_max_us)
     return false;
 
+  const auto valid_service_port = [](uint16_t port) {
+    return port >= app::limits::Network::tcp_port_min &&
+           port <= app::limits::Network::tcp_port_max &&
+           port != app::limits::Network::http_server_port;
+  };
+  const auto& clients = network.clients;
+  if (clients.enabled) {
+    if (!valid_service_port(clients.port_regular) ||
+        !valid_service_port(clients.port_readonly) ||
+        !valid_service_port(clients.port_enhanced) ||
+        clients.port_regular == clients.port_readonly ||
+        clients.port_regular == clients.port_enhanced ||
+        clients.port_readonly == clients.port_enhanced)
+      return false;
+  }
+
+  const auto& telegram = network.telegram;
+  if (telegram.enabled) {
+    if (!valid_service_port(telegram.port)) return false;
+    if (clients.enabled && (telegram.port == clients.port_regular ||
+                            telegram.port == clients.port_readonly ||
+                            telegram.port == clients.port_enhanced))
+      return false;
+  }
+
   return true;
 }
 
@@ -80,6 +105,21 @@ void assignFlatU16(uint16_t& dst, std::string_view value) {
   }
 }
 
+bool assignFlatPort(uint16_t& dst, std::string_view value, std::string_view key,
+                    std::string* error) {
+  int32_t parsed = 0;
+  if (!parseFlatInt(value, parsed) ||
+      parsed < app::limits::Network::tcp_port_min ||
+      parsed > app::limits::Network::tcp_port_max) {
+    if (error != nullptr) {
+      *error = std::string(key) + " must be between 1 and 65535";
+    }
+    return false;
+  }
+  dst = static_cast<uint16_t>(parsed);
+  return true;
+}
+
 }  // namespace
 
 bool AppConfig::isKnownFlatKey(std::string_view key) {
@@ -88,6 +128,9 @@ bool AppConfig::isKnownFlatKey(std::string_view key) {
          key == "ipAddress" || key == "gateway" || key == "netmask" ||
          key == "dns1" || key == "dns2" || key == "sntpEnabled" ||
          key == "sntpServer" || key == "sntpTimezone" || key == "pwmValue" ||
+         key == "clientsEnabled" || key == "portRegular" ||
+         key == "portReadonly" || key == "portEnhanced" ||
+         key == "telegramEnabled" || key == "portTelegram" ||
          key == "ebusAddress" || key == "busWindow" || key == "systemInquiry" ||
          key == "systemResponse" || key == "scanOnStartup" ||
          key == "mqttEnabled" || key == "mqttServer" || key == "mqttUser" ||
@@ -142,6 +185,22 @@ bool AppConfig::mergeFlatJson(
         network.dns1.assign(value);
       } else if (key == "dns2") {
         network.dns2.assign(value);
+      } else if (key == "clientsEnabled") {
+        network.clients.enabled = parseFlatBool(value);
+      } else if (key == "portRegular") {
+        if (!assignFlatPort(network.clients.port_regular, value, key, error))
+          return false;
+      } else if (key == "portReadonly") {
+        if (!assignFlatPort(network.clients.port_readonly, value, key, error))
+          return false;
+      } else if (key == "portEnhanced") {
+        if (!assignFlatPort(network.clients.port_enhanced, value, key, error))
+          return false;
+      } else if (key == "telegramEnabled") {
+        network.telegram.enabled = parseFlatBool(value);
+      } else if (key == "portTelegram") {
+        if (!assignFlatPort(network.telegram.port, value, key, error))
+          return false;
       } else if (key == "sntpEnabled") {
         sntp.enabled = parseFlatBool(value);
       } else if (key == "sntpServer") {
@@ -232,6 +291,21 @@ void AppConfig::collectDrift(const AppConfig& live, const AppConfig& requested,
     keys.emplace_back("dns1");
   if (driftStr(live.network.dns2, requested.network.dns2))
     keys.emplace_back("dns2");
+  if (live.network.clients.enabled != requested.network.clients.enabled)
+    keys.emplace_back("clientsEnabled");
+  if (live.network.clients.port_regular !=
+      requested.network.clients.port_regular)
+    keys.emplace_back("portRegular");
+  if (live.network.clients.port_readonly !=
+      requested.network.clients.port_readonly)
+    keys.emplace_back("portReadonly");
+  if (live.network.clients.port_enhanced !=
+      requested.network.clients.port_enhanced)
+    keys.emplace_back("portEnhanced");
+  if (live.network.telegram.enabled != requested.network.telegram.enabled)
+    keys.emplace_back("telegramEnabled");
+  if (live.network.telegram.port != requested.network.telegram.port)
+    keys.emplace_back("portTelegram");
   if (live.sntp.enabled != requested.sntp.enabled)
     keys.emplace_back("sntpEnabled");
   if (driftStr(live.sntp.server, requested.sntp.server))

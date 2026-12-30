@@ -81,6 +81,24 @@
     </fieldset>
 
     <fieldset>
+        <legend>eBUS TCP Clients</legend>
+        <div><label><input id="clientsEnabled" type="checkbox" class="config">Enabled</label></div>
+        <div><label for="portRegular">Regular client port</label></div>
+        <div><input id="portRegular" type="number" min="1" max="65535" step="1" class="config"></div>
+        <div><label for="portReadonly">Read-only client port</label></div>
+        <div><input id="portReadonly" type="number" min="1" max="65535" step="1" class="config"></div>
+        <div><label for="portEnhanced">Enhanced client port</label></div>
+        <div><input id="portEnhanced" type="number" min="1" max="65535" step="1" class="config"></div>
+    </fieldset>
+
+    <fieldset>
+        <legend>Telegram TCP Client</legend>
+        <div><label><input id="telegramEnabled" type="checkbox" class="config">Enabled</label></div>
+        <div><label for="portTelegram">Telegram client port</label></div>
+        <div><input id="portTelegram" type="number" min="1" max="65535" step="1" class="config"></div>
+    </fieldset>
+
+    <fieldset>
         <legend>SNTP</legend>
         <div><label><input id="sntpEnabled" type="checkbox" class="config">SNTP Enabled</label></div>
         <div><label for="sntpServer">SNTP Server</label></div>

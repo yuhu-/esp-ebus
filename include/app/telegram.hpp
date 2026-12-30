@@ -14,7 +14,7 @@
 namespace Telegram {
 
 inline constexpr size_t max_hex_line_bytes =
-    ebus::detail::max_telegram_request_hex_chars;
+    ebus::detail::TelegramRequestLimits::max_hex_chars;
 inline constexpr size_t max_telegram_bytes = max_hex_line_bytes / 2;
 
 using Completion = ebus::detail::TelegramTransaction;

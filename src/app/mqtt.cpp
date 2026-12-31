@@ -24,6 +24,23 @@
 #include "system/device_status.hpp"
 #include "system/logger.hpp"
 
+namespace {
+// Set for the duration of an esp-mqtt event dispatch (see
+// Mqtt::eventHandler). esp-mqtt holds its recursive api_lock for the whole
+// dispatch, which pins client_ (esp_mqtt_client_destroy blocks in stop on
+// that lock), so the event context may publish without mqtt_mutex_. Taking
+// mqtt_mutex_ here would invert the order used by the mqtt task
+// (mqtt_mutex_ -> api_lock inside esp_mqtt_client_publish): a proven ABBA
+// deadlock that wedges both tasks — observed as an OTA upgrade hanging in
+// App::stop() while the broker connection sat fully established.
+thread_local bool mqtt_event_context = false;
+
+struct EventContextGuard {
+  EventContextGuard() { mqtt_event_context = true; }
+  ~EventContextGuard() { mqtt_event_context = false; }
+};
+}  // namespace
+
 Mqtt* Mqtt::instance_ = nullptr;
 
 Mqtt::Mqtt() { instance_ = this; }
@@ -73,8 +90,12 @@ void Mqtt::start() {
 }
 
 void Mqtt::change() {
-  std::lock_guard<std::recursive_mutex> lock(mqtt_mutex_);
-  if (connected_) esp_mqtt_client_stop(client_);
+  // Stop without the lock: esp_mqtt_client_stop() waits for any in-flight
+  // event dispatch, and holding mqtt_mutex_ across that wait would stall the
+  // mqtt task's publish path for the whole broker teardown.
+  if (client_ != nullptr && connected_) {
+    esp_mqtt_client_stop(client_);
+  }
   start();
 }
 
@@ -119,14 +140,20 @@ void Mqtt::stopTask() {
   }
 
   // Now stop and destroy the MQTT client to prevent reconnections during
-  // upgrade This must be done AFTER the task has stopped to avoid race
-  // conditions
+  // upgrade. This must be done AFTER the task has stopped to avoid race
+  // conditions. esp_mqtt_client_stop() runs WITHOUT mqtt_mutex_ held: it
+  // blocks on esp-mqtt's api_lock until any in-flight event dispatch
+  // finishes, and holding our mutex across that wait would stall the mqtt
+  // task for the whole teardown. Event context never takes mqtt_mutex_
+  // (see eventHandler), so destroy under the lock — mqtt_mutex_ ->
+  // api_lock — is a one-way order that cannot invert; once stop returns
+  // the event task is quiesced.
+  if (client_ != nullptr && connected_) {
+    esp_mqtt_client_stop(client_);
+  }
   {
     std::lock_guard<std::recursive_mutex> lock(mqtt_mutex_);
-    if (connected_) {
-      esp_mqtt_client_stop(client_);
-      connected_ = false;
-    }
+    connected_ = false;
     if (client_ != nullptr) {
       esp_mqtt_client_destroy(client_);
       client_ = nullptr;
@@ -251,11 +278,16 @@ void Mqtt::publishStream(
     const char* topic, uint8_t qos, bool retain,
     const std::function<void(const lessjson::JsonChunkVisitor&)>& builder,
     bool prefix) {
-  std::lock_guard<std::recursive_mutex> lock(mqtt_mutex_);
+  // Event context: esp-mqtt already holds api_lock on this task (which pins
+  // client_), so skip mqtt_mutex_ — taking it inverts the mqtt task's lock
+  // order (mqtt_mutex_ -> api_lock) and deadlocks both tasks.
+  std::unique_lock<std::recursive_mutex> lock(mqtt_mutex_, std::defer_lock);
+  if (!mqtt_event_context) lock.lock();
   if (!enabled_ || client_ == nullptr) return;
 
-  // Since we hold the mutex, we can safely use buffer index 0 exclusively.
-  char* buf = publish_buffers_;
+  // Mutex held on the mqtt task makes publish_buffers_ exclusive there; the
+  // event context builds into its own never-shared buffer.
+  char* buf = mqtt_event_context ? event_publish_buffers_ : publish_buffers_;
   size_t len = 0;
 
   builder([&](std::string_view s) {
@@ -347,7 +379,10 @@ size_t Mqtt::getOutgoingQueueHighWatermark() const {
 
 void Mqtt::internalPublish(const char* topic, uint8_t qos, bool retain,
                            const char* payload, bool prefix) {
-  std::lock_guard<std::recursive_mutex> lock(mqtt_mutex_);
+  // Same lock rule as publishStream: event context runs with api_lock held
+  // and must not take mqtt_mutex_ (see mqtt_event_context).
+  std::unique_lock<std::recursive_mutex> lock(mqtt_mutex_, std::defer_lock);
+  if (!mqtt_event_context) lock.lock();
   if (!enabled_ || client_ == nullptr || payload == nullptr) return;
   // Send-time gate (pairs with the enqueue gate): lifecycle actions
   // (Discovery/Components/Ha*) still queue while disconnected, and the
@@ -576,6 +611,11 @@ void Mqtt::eventHandler(void* handler_args, esp_event_base_t base,
                         int32_t event_id, void* event_data) {
   Mqtt* self = static_cast<Mqtt*>(handler_args);
   esp_mqtt_event_handle_t event = (esp_mqtt_event_handle_t)event_data;
+
+  // Everything below runs on esp-mqtt's dispatch task with api_lock held;
+  // publish paths must stay lock-free w.r.t. mqtt_mutex_ (see
+  // mqtt_event_context) or the two tasks deadlock on lock order.
+  EventContextGuard event_context_guard;
 
   // Guard against stale events after client is destroyed
   if (self->client_ == nullptr) {

@@ -232,6 +232,10 @@ class Mqtt {
 
   static constexpr size_t mqtt_pub_buffer_size_ = 2048;
   char publish_buffers_[mqtt_pub_buffer_size_] = {};
+  // Payload buffer for event-context publishes, which skip mqtt_mutex_ (the
+  // esp-mqtt dispatch task holds api_lock instead). Never shared with the
+  // mqtt task, so the two contexts cannot race on the build buffer.
+  char event_publish_buffers_[mqtt_pub_buffer_size_] = {};
 
   void internalPublish(const char* topic, uint8_t qos, bool retain,
                        const char* payload, bool prefix);

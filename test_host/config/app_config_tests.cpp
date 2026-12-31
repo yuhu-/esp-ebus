@@ -164,7 +164,7 @@ TEST_CASE("AppConfig::collectDrift reports staged keys only", "[app_config]") {
   REQUIRE(keys[0] == "clientsEnabled");
   REQUIRE(keys[1] == "telegramEnabled");
   REQUIRE(keys[2] == "portTelegram");
-  REQUIRE(keys[3] == "ebusAddress");
+  REQUIRE(keys[3] == "busAddress");
   REQUIRE(keys[4] == "mqttEnabled");
 }
 

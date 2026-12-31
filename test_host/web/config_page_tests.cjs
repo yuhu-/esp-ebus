@@ -44,7 +44,7 @@ const placeholders = new Map();
 const metadata = {
     pwmValue: { default: 130, min: 1, max: 255 },
     busWindow: { default: 4350, min: 4332, max: 4424 },
-    ebusAddress: { default: 'ff' },
+    busAddress: { default: 'ff' },
     systemResponse: { default: true },
 };
 let stored = { config: {}, fields: metadata };
@@ -88,34 +88,34 @@ vm.runInContext(script, context);
     fields.get('wifiSsid').value = 'home-network';
     fields.get('wifiPassword').value = 'home-password';
     await context.saveConfig();
-    assert.equal(saved.ebusAddress, 'ff', 'fresh reset must retain the default eBUS address');
+    assert.equal(saved.busAddress, 'ff', 'fresh reset must retain the default eBUS address');
     assert.equal(saved.pwmValue, '130');
     assert.equal(saved.busWindow, '4350');
     assert.equal(saved.wifiSsid, 'home-network');
     assert.equal(saved.wifiPassword, 'home-password');
 
-    stored = { config: { ebusAddress: '31', busWindow: '4350', systemResponse: 'false' }, fields: metadata };
+    stored = { config: { busAddress: '31', busWindow: '4350', systemResponse: 'false' }, fields: metadata };
     await context.loadConfig();
     await context.saveConfig();
-    assert.equal(saved.ebusAddress, '31', 'stored selection must override the default');
+    assert.equal(saved.busAddress, '31', 'stored selection must override the default');
     assert.equal(saved.systemResponse, 'false');
 
     stored = { config: {}, fields: metadata };
     await context.loadConfig();
     await context.saveConfig();
-    assert.equal(saved.ebusAddress, 'ff', 'loading defaults again must restore the selected option');
+    assert.equal(saved.busAddress, 'ff', 'loading defaults again must restore the selected option');
     // Changing backend metadata must change UI defaults and limits without HTML edits.
     stored = {
         config: {}, fields: {
             ...metadata,
             busWindow: { default: 4321, min: 4200, max: 4600 },
-            ebusAddress: { default: '31' },
+            busAddress: { default: '31' },
         }
     };
     await context.loadConfig();
     await context.saveConfig();
     assert.equal(saved.busWindow, '4321');
-    assert.equal(saved.ebusAddress, '31');
+    assert.equal(saved.busAddress, '31');
     assert.equal(fields.get('busWindow').min, 4200);
     assert.equal(fields.get('busWindow').max, 4600);
     for (const id of ['wifiPassword', 'apModePassword', 'mqttPass']) {

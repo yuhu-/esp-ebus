@@ -28,7 +28,7 @@ Drive strength of the transmit circuit. Range 1–255, default 130.
 Hardware-dependent; change only if telegrams you send are garbled while
 received ones are clean (and rule out wiring first).
 
-### Address (`ebusAddress`)
+### Address (`busAddress`)
 
 Own participant address on the bus (hex, e.g. `30`). Default `ff`.
 `ff` is reserved for service devices — set an address suitable for your

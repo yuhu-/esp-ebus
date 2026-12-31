@@ -182,8 +182,7 @@ TEST_CASE("Empty stored configuration still supplies page defaults",
   ConfigManager::fetchConfig([&](std::string_view chunk) { out += chunk; });
   REQUIRE(out.find("\"config\":{}") != std::string::npos);
   REQUIRE(out.find("\"fields\":{") != std::string::npos);
-  REQUIRE(out.find("\"ebusAddress\":{\"default\":\"ff\"}") !=
-          std::string::npos);
+  REQUIRE(out.find("\"busAddress\":{\"default\":\"ff\"}") != std::string::npos);
 }
 
 TEST_CASE("Configuration drift JSON closes before the HTTP terminator",

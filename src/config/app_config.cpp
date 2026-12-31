@@ -131,7 +131,7 @@ bool AppConfig::isKnownFlatKey(std::string_view key) {
          key == "clientsEnabled" || key == "portRegular" ||
          key == "portReadonly" || key == "portEnhanced" ||
          key == "telegramEnabled" || key == "portTelegram" ||
-         key == "ebusAddress" || key == "busWindow" || key == "systemInquiry" ||
+         key == "busAddress" || key == "busWindow" || key == "systemInquiry" ||
          key == "systemResponse" || key == "scanOnStartup" ||
          key == "mqttEnabled" || key == "mqttServer" || key == "mqttUser" ||
          key == "mqttPass" || key == "rootTopic" || key == "mqttPayload" ||
@@ -209,7 +209,7 @@ bool AppConfig::mergeFlatJson(
         sntp.timezone.assign(value);
       } else if (key == "pwmValue") {
         assignFlatU8(pwm.value, value);
-      } else if (key == "ebusAddress") {
+      } else if (key == "busAddress") {
         bus.address.assign(value);
       } else if (key == "busWindow") {
         assignFlatU16(bus.window_us, value);
@@ -314,7 +314,7 @@ void AppConfig::collectDrift(const AppConfig& live, const AppConfig& requested,
     keys.emplace_back("sntpTimezone");
   if (live.pwm.value != requested.pwm.value) keys.emplace_back("pwmValue");
   if (driftStr(live.bus.address, requested.bus.address))
-    keys.emplace_back("ebusAddress");
+    keys.emplace_back("busAddress");
   if (live.bus.window_us != requested.bus.window_us)
     keys.emplace_back("busWindow");
   if (live.bus.system_inquiry != requested.bus.system_inquiry)

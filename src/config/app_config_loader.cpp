@@ -86,7 +86,7 @@ bool AppConfigLoader::load(AppConfig& config) {
 
   // Bus
   assignFixedStringIfNotEmpty(config.bus.address,
-                              config_manager_.readString("ebusAddress"));
+                              config_manager_.readString("busAddress"));
   assignIntIfNonZero(config.bus.window_us,
                      config_manager_.readInt("busWindow"));
 
@@ -165,7 +165,7 @@ bool AppConfigLoader::save(const AppConfig& config) {
       config_manager_.writeString("pwmValue", std::to_string(config.pwm.value));
 
   // Bus
-  ok &= config_manager_.writeString("ebusAddress", config.bus.address.c_str());
+  ok &= config_manager_.writeString("busAddress", config.bus.address.c_str());
   ok &= config_manager_.writeString("busWindow",
                                     std::to_string(config.bus.window_us));
   ok &= config_manager_.writeString(

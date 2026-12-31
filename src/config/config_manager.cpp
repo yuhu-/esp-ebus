@@ -378,7 +378,7 @@ void ConfigManager::fetchConfig(const lessjson::JsonChunkVisitor& visitor) {
       field("sntpTimezone", defaults.sntp.timezone.c_str());
       numeric("pwmValue", defaults.pwm.value, app::limits::Pwm::min,
               app::limits::Pwm::max);
-      field("ebusAddress", defaults.bus.address.c_str());
+      field("busAddress", defaults.bus.address.c_str());
       numeric("busWindow", defaults.bus.window_us,
               app::limits::Bus::window_min_us, app::limits::Bus::window_max_us);
       field("systemInquiry", defaults.bus.system_inquiry);

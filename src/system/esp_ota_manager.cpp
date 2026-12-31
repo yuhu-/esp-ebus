@@ -306,6 +306,11 @@ bool EspOtaManager::performTransfer(const sockaddr_in& host_addr,
 
   logger.info("ESPOTA: received " + std::to_string(total_received) +
               " bytes, rebooting");
+  const size_t stack_free =
+      uxTaskGetStackHighWaterMark(task_handle_) * sizeof(StackType_t);
+  logger.info("ESPOTA: stack peak used " +
+              std::to_string(app::limits::Task::espota_stack - stack_free) +
+              "/" + std::to_string(app::limits::Task::espota_stack));
   send(tcp_sock, "OK\n", 3, 0);
   close(tcp_sock);
   vTaskDelay(pdMS_TO_TICKS(1000));

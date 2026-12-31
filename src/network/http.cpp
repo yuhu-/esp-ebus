@@ -101,7 +101,7 @@ void setupHttpHandlers(MqttHA& mqtt_ha) {
   config.server_port = app::limits::Network::http_server_port;
   config.uri_match_fn = httpd_uri_match_wildcard;
   config.max_uri_handlers = 64;
-  config.stack_size = 8192;
+  config.stack_size = app::limits::Task::httpd_stack;
   config.lru_purge_enable = true;
   config.max_open_sockets = 2;
   config.recv_wait_timeout = 5;

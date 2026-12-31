@@ -13,6 +13,7 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <sdkconfig.h>
 
 #include <cstring>
 #include <lessjson/json_writer.hpp>
@@ -117,8 +118,20 @@ esp_err_t SystemApi::handleHeap(httpd_req_t* req) {
   return response.finish();
 }
 
+// Stack sizes the kernel does not report through uxTaskGetSystemState;
+// values mirror the config that creates each task (sdkconfig.defaults,
+// http.cpp). Returns 0 when unknown.
+static uint32_t knownTaskStack(const char* name) {
+  if (std::strcmp(name, "main") == 0) return CONFIG_ESP_MAIN_TASK_STACK_SIZE;
+  if (std::strcmp(name, "mqtt_task") == 0) return CONFIG_MQTT_TASK_STACK_SIZE;
+  if (std::strcmp(name, "httpd") == 0) return app::limits::Task::httpd_stack;
+  return 0;
+}
+
 // Per-task stacks + CPU shares (who starves the bus thread?).
-// Object of two arrays; the page renders one table each.
+// Three arrays: app threads (known sizes), the kernel's full task list
+// (watermarks for tasks the app does not own — main/httpd/mqtt_task),
+// and CPU shares. The page renders the first and last as tables.
 esp_err_t SystemApi::handleTasks(httpd_req_t* req) {
   HttpUtils::ChunkedResponse response(req);
   httpd_resp_set_type(req, "application/json;charset=utf-8");
@@ -164,6 +177,31 @@ esp_err_t SystemApi::handleTasks(httpd_req_t* req) {
               writer.writeField("stack_free", thread.stack_free);
             }
           });
+    }
+    {
+      // Kernel view: stack watermark of every FreeRTOS task, including
+      // the ones the app does not own (main, httpd, esp-mqtt's mqtt_task,
+      // tcpip, ...) — the Tier-2 stack candidates. stack_size is emitted
+      // only where knownTaskStack has the config value; the kernel itself
+      // reports watermarks, not sizes.
+      auto system_tasks = writer.arrayScope("system");
+      const UBaseType_t task_count = uxTaskGetNumberOfTasks();
+      auto* states = static_cast<TaskStatus_t*>(
+          heap_caps_malloc(task_count * sizeof(TaskStatus_t), MALLOC_CAP_8BIT));
+      if (states != nullptr) {
+        const UBaseType_t captured =
+            uxTaskGetSystemState(states, task_count, nullptr);
+        for (UBaseType_t i = 0; i < captured; ++i) {
+          auto item = writer.objectScope();
+          writer.writeField("name", states[i].pcTaskName);
+          const uint32_t size = knownTaskStack(states[i].pcTaskName);
+          if (size != 0) writer.writeField("stack_size", size);
+          writer.writeField("stack_free", static_cast<uint32_t>(
+                                              states[i].usStackHighWaterMark *
+                                              sizeof(StackType_t)));
+        }
+        heap_caps_free(states);
+      }
     }
     {
       // Per-task CPU share as % of the interval since the last poll.

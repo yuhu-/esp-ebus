@@ -13,6 +13,7 @@ typedef struct {
   char pcTaskName[configMAX_TASK_NAME_LEN];
   uint32_t ulRunTimeCounter;
   UBaseType_t uxCurrentPriority;
+  uint16_t usStackHighWaterMark;
 } TaskStatus_t;
 
 inline UBaseType_t uxTaskGetStackHighWaterMark(TaskHandle_t) { return 0; }

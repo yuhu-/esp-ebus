@@ -34,6 +34,53 @@ curl -X POST \
   http://<device-ip>/api/v1/app/commands/upload
 ```
 
+Note: upload **merges add-only** into the existing set — it never removes
+commands. Wipe first when replacing (see below). For curated sets from the
+generator, prefer **Host-side command assembly** below.
+
+## Host-side command assembly (generate → assemble → upload)
+
+The curated workflow replaces hand-maintained `commands.json`: generate pools
+from TypeSpec sources, assemble them against a device inventory, upload the
+validated result. Tool setup and overlay schema:
+[`ebus-config-gen` README](https://github.com/yuhu-/ebus-config-gen/blob/main/README.md).
+
+```bash
+# 1. Generate command pools (repeat per .tsp; output lands in generated/)
+python3 /path/to/ebus-config-gen/generate.py src/vaillant/08.ehp.tsp
+
+# 2. Assemble against the adapter's live device list (run a bus device scan
+#    first if GET /api/v1/devices is empty), or pass --devices <capture.json>
+#    with a saved inventory instead of --from-device
+python3 /path/to/ebus-config-gen/assemble.py \
+  --from-device http://<device-ip> \
+  --pool-dir /path/to/ebus-config-gen/generated \
+  --overlay overlay.json \
+  --data-profiles profiles/data_profiles.json \
+  --ha-profiles profiles/ha_profiles.json \
+  --output commands.json
+
+# 3. Replace the device's command set: wipe, then re-run the same assemble
+#    command with --upload http://<device-ip> (add --force to re-write
+#    existing outputs — upload persists immediately: load + save + HA republish)
+curl -X POST http://<device-ip>/api/v1/app/commands/wipe
+python3 /path/to/ebus-config-gen/assemble.py ... --upload http://<device-ip> --force
+
+# 4. Verify: count, health, and persistence across a restart
+curl http://<device-ip>/api/v1/app/commands
+curl http://<device-ip>/api/v1/health
+curl -X POST http://<device-ip>/restart
+```
+
+Alongside `commands.json`, the assembler writes `selection.json` (kept and
+rejected candidates with reasons, condition evidence) and `manifest.json`
+(input hashes, resource usage vs firmware limits) — the audit trail for
+"which commands were selected and why". The overlay is the only hand-maintained
+file: `include`/`exclude` keys, `interval`, `master`, `ha_profile`,
+`min`/`max`, custom commands, runtime `params`. `_device` metadata and
+`@condition` are tool-side inputs only — the ESP32 receives the single flat
+`commands.json`.
+
 ## Health + diagnostics (GET)
 
 ```bash
